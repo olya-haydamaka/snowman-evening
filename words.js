@@ -23,7 +23,10 @@ const WORDS = {
     bye: ['Бувай, друже!', 'Ой лишенько!', 'Щасливої дороги!', 'Вертайся!', 'Па-па!', 'Я сумуватиму!', 'Тримайся!'],
     byeBall: ['Овва!', 'Покотилася!', 'Па-па, сніжко!', 'Ой-ой!', 'Шукай вітра в полі!', 'Утік Колобок!'],
     solo: ['Ля-ля-ля…', 'Краса яка!', 'Хто побалакає?', 'Люблю зиму!', 'О, сніжинка!', 'Рип-рип, рип-рип…', 'Ніс на місці? На місці.', 'Вареничків би…', 'Моя бабуся — хмара.', 'Сиджу. Тобто стою.', 'Ой, сніг в око!', 'Раз сніжинка, два…', 'Хух, не жарко!', 'Ґудзики на місці?', 'Де ж мій кожух?'],
-    born: ['Та-дам!', 'Привіт, світе!', 'Ось і я!', 'Це моя шапка?'],
+    face: ['Привіт! Я вже бачу!', 'Ой, а хто тут?', 'А я ще підросту?', 'Вітаю! Я новенький!', 'Добрий вечір! Я ще росту.'],   // two balls: the first words
+    born: ['Та-дам!', 'Привіт, світе!', 'Ось і я!', 'Це моя шапка?', 'Усім привіт! Я новенький!', 'А ноги ще будуть?', 'Народився — і вже в шапці!',
+      'Вітаю! Де тут холодніше?', 'Нарешті голова на місці!', 'Добрий вечір, сусіди!', 'Хто тут замовляв сніговика?'],
+    welcome: ['О, новенький!', 'Вітаємо в гурті!', 'Ласкаво просимо!', 'Гарний вийшов!', 'Нашого полку прибуло!'],   // a neighbor answers
     lifted: ['Ой-ой!', 'А куди це ми?', 'Я лечу!', 'Обережно, ніс!', 'Високо як!', 'Хату мою видно!'],
     tossed: ['Юху-у!', 'Ура-а-а!', 'Ге-ге-ей!', 'Дивіться на мене!', 'І-і-іх!', 'Я — пташка!', 'Тримайте шапку!'],
     bravo: ['Браво!', 'Оце так!', 'Ще раз! Ще раз!', 'І я так хочу!', 'Ото козак!', 'Нічого собі!', 'Десять із десяти!', 'Орел!', 'Аж дух забило!'],
@@ -54,7 +57,7 @@ const WORDS = {
 
     bored: ['Щось нудно…', 'І побалакати ні з ким…', 'Ех, самому сумно…'],
     making: ['Зліплю собі друга!', 'Катаю-катаю…', 'І ще голова!'],
-    made: ['Ой! А ти хто?', 'Привіт! Це ти мене зліпив?', 'О, я є!'],
+    made: ['Ой! А ти хто?', 'Привіт! Це ти мене зліпив?', 'О, я є!', 'Привіт! Ти мій тато?', 'Дякую! А ноги де?'],
     together: ['Удвох веселіше!', 'Тепер нас двоє!', 'Будьмо друзями!'],
 
     carolCall: ['Нумо щедрувати!', 'Гей, нумо щедрувати!', 'А заспіваймо «Щедрика»!'],
@@ -168,7 +171,9 @@ const WORDS = {
     bye: ['Goodbye, friend!', 'Nooo!', 'Safe travels!', 'Come back!', 'Bye-bye!', 'I’ll miss you!'],
     byeBall: ['Oops!', 'There it goes!', 'Bye, snowball!', 'Uh-oh!'],
     solo: ['La la la…', 'Lovely evening.', 'Anyone up for a chat?', 'I love snow.', 'Is that a snowflake?', 'Hmm, nice breeze.'],
-    born: ['Ta-da!', 'Hello, world!', 'I feel complete!', 'Is this my hat?'],
+    face: ['Hi! I can see!', 'Oh, who’s there?', 'Will I grow taller?', 'Hello! I’m new here!'],
+    born: ['Ta-da!', 'Hello, world!', 'I feel complete!', 'Is this my hat?', 'Hi, everyone! I’m new!', 'Do I get legs too?', 'Good evening, neighbors!', 'Who ordered a snowman?'],
+    welcome: ['Oh, a new neighbor!', 'Welcome!', 'Nice to meet you!', 'Looking good!'],
     lifted: ['Whoa!', 'Where are we going?', 'I can fly!', 'Careful!'],
     tossed: ['Yoohoo!', 'Woohoo!', 'Wheee!', 'Look at me!'],
     bravo: ['Bravo!', 'What a landing!', 'Ten out of ten!', 'Again, again!', 'Me next!', 'Show-off!', 'That was high!'],
@@ -191,7 +196,7 @@ const WORDS = {
 
     bored: ['I’m bored…', 'Nobody to talk to…', 'It’s lonely here…'],
     making: ['I’ll make a friend!', 'Roll, roll, roll…', 'And now a head!'],
-    made: ['Oh! Who are you?', 'Hi! Did you make me?', 'Hey, I exist!'],
+    made: ['Oh! Who are you?', 'Hi! Did you make me?', 'Hey, I exist!', 'Hi! Are you my dad?', 'Thanks! Where are my legs?'],
     together: ['Two is more fun!', 'Now there are two of us!', 'Let’s be friends!'],
 
     carolCall: ['Let’s sing Shchedryk!', 'Hey, let’s go caroling!'],

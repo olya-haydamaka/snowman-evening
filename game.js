@@ -114,7 +114,7 @@ const attach = (b, p) => {
   if (all.length >= 3 && head.hat === null) {
     head.hat = newHat();
     puff(head.x, head.y, 26, 170);
-    remark(head, pick(T.born));
+    if (!project?.parts.includes(head)) introduce(head, T.born);   // a friend made by a snowman has its own words
     if (!calm) all[0].hop = 1;
   }
 };
@@ -210,9 +210,15 @@ const running = () => [...pairs.values()].filter(p => p.on), talking = () => run
 let breath = 0;                            // a pause after each conversation, before the next one
 let alone = rnd(...LONELY), project = null;   // time until a single snowman gets bored, and the friend it is making
 
-const remark = (b, say) => { // one snowman comments on something that just happened
+const remark = (b, say, wait = 0) => { // one snowman comments on something that just happened
   const head = chain(b).at(-1);
-  remarks = [...remarks.filter(r => r.head !== head), { head, say, t: 0, len: 1.5 + say.length * 0.04 }];
+  remarks = [...remarks.filter(r => r.head !== head), { head, say, t: -wait, len: 1.5 + say.length * 0.04 }];
+};
+const introduce = (head, lines) => {   // the first words of a new snowman, and the nearest one answers
+  const say = pick(lines), x = c => Math.abs(c[0].x - head.x), near = snowmen().filter(c => c.at(-1) !== head).sort((a, b) => x(a) - x(b))[0];
+  for (const p of running()) if (!p.on.close) { p.on = null; p.wait = rnd(3, 6); }   // the others stop talking and listen
+  remarks = []; remark(head, say);
+  if (near) remark(near[0], pick(T.welcome), 1.6 + say.length * 0.04);
 };
 const newChat = pair => {
   const fits = [0, 1].flatMap(first => T.chats.filter(c => !recent.includes(c) && (!c.if || MOMENTS[c.if](pair[first], pair[1 - first]))).map(c => ({ c, first })));
@@ -513,7 +519,11 @@ const panic = (dt, men) => {
 };
 
 const socialize = dt => {
-  if (!held) for (const b of balls) if (b.on && !b.kid && !b.look) b.look = newLook();
+  const unfinished = project && project.parts.length < 3 ? project.parts : [];   // no face before the head is on
+  if (!held) for (const b of balls) if (b.on && !b.kid && !b.look && !unfinished.includes(b)) {
+    b.look = newLook();
+    if (chain(b).length === 2) introduce(b, T.face);
+  }
   for (const b of balls) {  // a carried snowman still counts as standing at its own spot
     b.spot = b.carry ? b.carry.home : { x: b.x, y: b.y };
     b.aloft = !!b.carry; b.act = b.carry = null; b.lean = 0;
@@ -633,7 +643,7 @@ const socialize = dt => {
     if (held.kid && chain(held).at(-1).look) remark(held, pick(T.lifted));
   }
   const idle = men.filter(c => !c[0].act && !c[0].work && c[0].ground);
-  if (!due && !carol && !scare && (mutter -= dt) < 0 && !talking() && !aside) { mutter = rnd(11, 20); if (idle.length) { const b = pick(idle)[0]; remark(b, phrase(b, 'solo')); } }
+  if (!due && !carol && !scare && !project && (mutter -= dt) < 0 && !talking() && !aside) { mutter = rnd(11, 20); if (idle.length) { const b = pick(idle)[0]; remark(b, phrase(b, 'solo')); } }
   if (!calm && !held && !due && !carol && !scare && (wander -= dt) < 0) wander = travel(men) ? rnd(12, 22) : 2;
   if (!project) {
     if (men.length !== 1) alone = rnd(...LONELY);
@@ -645,7 +655,7 @@ const socialize = dt => {
   remarks = remarks.filter(r => (r.t += dt) < r.len && balls.includes(r.head));
   for (const r of remarks) {
     const root = chain(r.head)[0], sayE = smooth(Math.min(r.t, r.len - r.t) / 0.25);
-    if (!r.head.look || root.act?.say) continue;
+    if (r.t < 0 || !r.head.look || root.act?.say) continue;
     if (root.act) Object.assign(root.act, { say: r.say, sayE });
     else root.act = { kind: 'talk', t: r.t, dir: r.head.seed % 2 < 1 ? -1 : 1, e: sayE, sayE, say: r.say };
   }
