@@ -206,6 +206,8 @@ const MOMENTS = {          // a speaks first
   holidays: () => { const d = new Date(), m = d.getMonth(); return m === 11 || (m === 0 && d.getDate() < 20); },
 };
 let recent = [], remarks = [], lastFall = -99, wander = 14, mutter = 9;
+const running = () => [...pairs.values()].filter(p => p.on), talking = () => running().some(p => p.on.close !== 'hug');
+let breath = 0;                            // a pause after each conversation, before the next one
 let alone = rnd(...LONELY), project = null;   // time until a single snowman gets bored, and the friend it is making
 
 const remark = (b, say) => { // one snowman comments on something that just happened
@@ -218,7 +220,7 @@ const newChat = pair => {
   const { c, first } = pick(home.length && Math.random() < 0.4 ? home : fits);
   recent = [...recent, c].slice(-Math.floor(T.chats.length * 0.3));
   let at = 0;
-  const lines = c.say.map((say, i) => { const len = 1.4 + say.length * 0.045, l = { say, at, len, who: i % 2 ? 1 - first : first }; at += len; return l; });
+  const lines = c.say.map((say, i) => { const len = 1.6 + say.length * 0.05, l = { say, at, len, who: i % 2 ? 1 - first : first }; at += len; return l; });
   return { lines, len: at };
 };
 const chatAct = (on, me, other) => {
@@ -243,7 +245,7 @@ const travel = men => {
   if (over && high + tall(c) > top) return false;          // no room above to leap over them
   const n = over ? 1 : Math.max(1, Math.round(Math.abs(to - from) / 75));
   b.trip = { from, to, n, i: 0, t: 0, high: over ? high : 30, dur: over ? 0.55 + high / 480 : 0.36, air: 0 };
-  if (over || Math.random() < 0.5) remark(b, pick(over ? T.leap : T.stroll));
+  if (!talking() && !remarks.length && (over || Math.random() < 0.5)) remark(b, pick(over ? T.leap : T.stroll));
   return true;
 };
 const ride = (b, dt) => {    // one physics step of a trip: crouch, fly in an arc, land
@@ -541,7 +543,7 @@ const socialize = dt => {
     const fans = men.filter(c => c[0] !== hero && !c[0].aloft && !c[0].trip && near(c) < Math.max(380, W * 0.3)).sort((a, b) => near(a) - near(b)).slice(0, 3);
     const words = [...T.bravo].sort(() => Math.random() - 0.5);
     byes = byes.filter(b => !fans.some(c => c[0] === b.man));
-    fans.forEach((c, i) => byes.push({ man: c[0], o: notice.o, t: -0.2 * i, kind: 'clap', len: 2.8, say: i === 0 || (i === 1 && Math.random() < 0.6) ? words[i] : null }));
+    fans.forEach((c, i) => byes.push({ man: c[0], o: notice.o, t: -0.2 * i, kind: 'clap', len: 2.8, say: i === 0 ? words[0] : null }));
   }
   if ([...falls, ...landings].some(b => b.kid)) stopCarol();   // something more important happened
   falls = []; landings = [];
@@ -562,6 +564,9 @@ const socialize = dt => {
   if (due && !project && !remarks.length && men.every(c => !c[0].act && !c[0].trip && !c[0].work && c[0].ground) && ![...pairs.values()].some(p => p.on)) carol = startCarol(men);
   if (carol) perform(dt, men);
 
+  // Only one conversation at a time, or nobody could follow. A silent hug may go on beside it, and whoever waited longest is next.
+  const aside = remarks.length > 0 || byes.some(b => b.say);       // somebody calls out about something that just happened
+  if (!talking()) breath -= dt;
   const standing = men.filter(c => !c[0].trip && !c[0].work);   // somebody leaping past or busy does not come between a pair
   for (const talk of [true, false]) for (let i = 1; i < standing.length; i++) {  // running acts first, then new ones
     const pair = [standing[i - 1], standing[i]], gap = gapOf(...pair), key = pair[0][0].id + '-' + pair[1][0].id;
@@ -575,15 +580,19 @@ const socialize = dt => {
       p.wait -= dt;
       if (p.wait > 0 || due || pair.some(c => c[0].act || !c[0].ground)) continue;
       const heads = pair.map(c => c[c.length - 1]), first = Math.random() < 0.5 ? 0 : 1;
-      if ([...pairs.values()].filter(o => o.on).length > 1) { p.wait = 0.6; continue; }   // not everyone at once
       // greet first, then cuddles between conversations
-      const turn = p.turn++, close = turn % 3 === 1 ? cuddle(pair, gap) : null, chat = turn && !close ? newChat(pair) : null;
+      const turn = p.turn, close = turn % 3 === 1 ? cuddle(pair, gap) : null;
+      if (running().length > 1 || [...pairs.values()].some(o => !o.on && o.wait < p.wait)) continue;
+      if (close !== 'hug' && (talking() || aside || breath > 0)) continue;
+      p.turn++;
+      const chat = turn && !close ? newChat(pair) : null;
       p.on = { t: 0, close, chat, ...chat, first, puffed: false, len: { hug: 3.4, lift: 5.6 }[close] ?? chat?.len ?? 3.6, parts: [],
         small: tall(pair[0]) < tall(pair[1]) ? 0 : 1, homes: pair.map(c => c[0].spot), roots: pair.map(c => c[0]) };
       p.on.parts[first] = wave(heads[first], phrase(heads[first], 'hello'));
       p.on.parts[1 - first] = wave(heads[1 - first], heads[first].hat !== null && heads[first].hat < HATS && Math.random() < 0.35 ? phrase(heads[1 - first], 'niceHat') : phrase(heads[1 - first], 'reply'));
     }
-    const on = p.on; on.t += dt;
+    const on = p.on;
+    if (!(aside && on.chat && on.lines.some(l => l.at > on.t && l.at <= on.t + dt))) on.t += dt;   // the next line waits until the others are done
     pair.forEach((c, me) => {
       if (on.chat) {
         const act = c[0].act = chatAct(on, me, pair[1 - me][0]);
@@ -613,7 +622,7 @@ const socialize = dt => {
       const [a, b] = pair.map(c => c[c.length - 1]);
       for (let n = 0; n < 5; n++) hearts.push({ x: (a.x + b.x) / 2 + rnd(-16, 16), y: Math.min(a.y, b.y) - a.r * 0.6, s: rnd(4, 7), p: rnd(0, TAU), t: -n * 0.22 });
     }
-    if (on.t > on.len) { p.on = null; p.wait = rnd(2.5, 6); }
+    if (on.t > on.len) { if (on.close !== 'hug') breath = rnd(1.8, 3.5); p.on = null; p.wait = rnd(2.5, 6); }
   }
   for (const b of byes) if (b.lifting && b.man.act) Object.assign(b.man.act, { say: b.say, sayE: b.e, look: b.e > 0 ? b.o : null });
   if (scare) for (const [root, m] of scare.who) if (m.lifts && root.act?.big) Object.assign(root.act, { say: m.say, sayE: m.sayE, look: scare.at });
@@ -624,7 +633,7 @@ const socialize = dt => {
     if (held.kid && chain(held).at(-1).look) remark(held, pick(T.lifted));
   }
   const idle = men.filter(c => !c[0].act && !c[0].work && c[0].ground);
-  if (!due && !carol && !scare && (mutter -= dt) < 0) { mutter = rnd(11, 20); if (idle.length) { const b = pick(idle)[0]; remark(b, phrase(b, 'solo')); } }
+  if (!due && !carol && !scare && (mutter -= dt) < 0 && !talking() && !aside) { mutter = rnd(11, 20); if (idle.length) { const b = pick(idle)[0]; remark(b, phrase(b, 'solo')); } }
   if (!calm && !held && !due && !carol && !scare && (wander -= dt) < 0) wander = travel(men) ? rnd(12, 22) : 2;
   if (!project) {
     if (men.length !== 1) alone = rnd(...LONELY);
@@ -647,11 +656,11 @@ const socialize = dt => {
   hum = hum.filter(n => n.t < 2.2);
 
   if (time > mouse.rest) mouse.seen = false;   // the finger is long gone: look around again
-  const row = men.map(c => c.at(-1)), watch = watched();
-  for (const b of balls) {  // heads turn to whatever happens, to a moving pointer, or else to a neighbour
+  const row = men.map(c => c.at(-1)), watch = watched(), speaker = men.find(c => c[0].act?.say && (c[0].act.sayE ?? c[0].act.e) > 0.2)?.at(-1);
+  for (const b of balls) {  // heads turn to whatever happens, to a moving pointer, or else to whoever speaks or a neighbour
     if (b.kid || !b.look) continue;
     const act = chain(b)[0].act, busy = act && act.e > 0 && (act.look || act.other);
-    const i = row.indexOf(b), near = i < 0 ? [] : [row[i - 1], row[i + 1]].filter(Boolean), friend = near[Math.floor((time + b.seed * 7) / 5) % near.length];
+    const i = row.indexOf(b), near = i < 0 ? [] : [row[i - 1], row[i + 1]].filter(Boolean), friend = speaker && speaker !== b ? speaker : near[Math.floor((time + b.seed * 7) / 5) % near.length];   // everybody listens to whoever speaks
     let tx = Math.sin(time * 0.5 + b.seed) * 0.5, ty = 0;   // all alone: look around
     if (busy || notice || watch || friend) {
       const o = busy ? act.look ?? chain(act.other).at(-1) : notice?.o ?? (watch ? mouse : friend), dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy) + (busy ? 15 : 60);
