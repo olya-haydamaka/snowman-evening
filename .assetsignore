@@ -1,0 +1,15 @@
+.git
+.github
+.gitignore
+.gitattributes
+.assetsignore
+.wrangler
+.claude
+.env*
+.dev.vars*
+CLAUDE*.md
+README.md
+docs
+wrangler.jsonc
+node_modules
+*.log

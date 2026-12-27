@@ -1,0 +1,12 @@
+.wrangler/
+node_modules/
+*.log
+.env*
+.dev.vars*
+.DS_Store
+Thumbs.db
+
+# Claude Code: the agent's working notes and local settings stay on this machine.
+CLAUDE.md
+CLAUDE.local.md
+.claude/

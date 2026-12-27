@@ -1,0 +1,10 @@
+{
+  // Static files only: Cloudflare serves this folder, except what .assetsignore lists.
+  "name": "snowman-evening",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "." },
+  // The custom domain is the only address. If it changes, change the links in the head of index.html too.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "snowman-evening.haydamaka.com", "custom_domain": true }]
+}

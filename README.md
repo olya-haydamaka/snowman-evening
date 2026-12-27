@@ -1,0 +1,102 @@
+# Вечір сніговиків · Snowman evening
+
+А що, на вашу думку, роблять сніговики, коли їх ніхто не бачить? Затишна зимова гра для дітей просто в браузері.
+
+[English below](#english)
+
+![Сніговики в хустках і кучмі співають «Щедрика» із зірками в руках, а двоє слухають](docs/screenshot.png)
+
+## Як грати
+
+- **Скотити кулю** — натисни на сніг і тягни.
+- **Зліпити сніговика** — постав меншу кулю на більшу. З третьою кулею з’явиться шапка.
+- **Змінити шапку** — клацни на голову.
+- **Кинути сніжку** — розігнай і відпусти: вона розіб’ється.
+- **Розсипати кулю** — клацни правою кнопкою миші.
+
+Усі сніговики різні. Вони стежать за мишкою чи пальцем, а коли ті завмирають, дивляться одне на одного, вітаються, обіймаються, жартують, стрибають у гості, плещуть у долоні й прощаються з тими, хто впав. А якщо сніговик лишається сам, то за хвилину-другу нудьгує і ліпить собі друга.
+
+Якщо пів хвилини-хвилину нічого не чіпати, хтось гукне: «Нумо щедрувати!» Сніговики зійдуться докупи, візьмуть із неба зірки, вдягнуть хустки чи кучму й заспівають «Щедрика». Коли їх багато, частина слухає, а потім плескає й дякує. Звук вмикається після першого клацання чи дотику, а вимкнути його можна кнопкою з гучномовцем.
+
+Приблизно кожен четвертий сніговик — із Закарпаття й говорить по-тамтешньому.
+
+Гра має українську (типово) та англійську мови й працює на комп’ютері, планшеті та телефоні.
+
+## Як запустити
+
+Відкрий `index.html` у браузері. Встановлювати нічого не треба.
+
+## Приватність
+
+Гра нічого не збирає і не завантажує зі сторонніх сайтів. Сніговики зберігаються лише у твоєму браузері.
+
+## Подяка
+
+Ідея — зі снігової гри на [claude.ai](https://claude.ai/), уся подяка за неї — її авторам. Цю гру написано з нуля й доповнено новими забавами для дітей. Коду, зображень чи логотипів claude.ai тут немає.
+
+Село, небо й місяць — із картини [Олі Гайдамаки](https://haydamaka.com/). З її картин і зимові вбрання та зірка щедрувальників.
+
+Музика — «Щедрик» Миколи Леонтовича (1877–1921) на народну мелодію, вона є суспільним надбанням. Тут звучить скорочений чотириголосий хор: його співає сам браузер, без запису. Слова сніговики вигадали свої.
+
+Це неофіційний проєкт. Він не пов’язаний з Anthropic і не схвалений нею. Claude та Anthropic є торговельними марками Anthropic, PBC.
+
+## Ліцензія
+
+Код — [MIT](LICENSE). Шрифт Cormorant Garamond — [SIL Open Font License](fonts/OFL.txt). Картини Олі Гайдамаки під неї не підпадають: зображення в `art/`, а також `preview.jpg` і `docs/screenshot.png` не можна використовувати окремо від гри без дозволу художниці.
+
+---
+
+## English
+
+What do you think snowmen do when nobody is watching? A cozy snow game for kids that runs in the browser.
+
+### How to play
+
+- **Roll a ball**: press on the snow and drag.
+- **Build a snowman**: put a smaller ball on a bigger one. The third ball brings a hat.
+- **Change the hat**: click the head.
+- **Throw a snowball**: fling it and let go, and it bursts.
+- **Crumble a ball**: right-click it.
+
+Every snowman is different. They watch the mouse or your finger, look at each other when it stops, greet, hug, joke, hop over for a visit, clap, and say goodbye to anyone who falls off. A snowman left alone gets bored after a minute or so and rolls itself a friend.
+
+Leave them be for half a minute to a minute, and one will call the others to sing. They come together, take stars from the sky, put on flowered shawls (khustky) or a lambskin hat (kuchma), and sing Shchedryk, the Ukrainian song known in English as Carol of the Bells. In a big group some of them listen, then clap and say thanks. Sound starts after your first click or tap, and the speaker button turns it off.
+
+In Ukrainian, about one snowman in four comes from Zakarpattia and speaks its dialect.
+
+The game speaks Ukrainian (default) and English, and works on computers, tablets and phones.
+
+### Run it
+
+Open `index.html` in a browser. There is nothing to install or build.
+
+### Files
+
+| File | What is in it |
+|---|---|
+| `index.html` | the page and its styles |
+| `game.js` | snow, physics, drawing and what the snowmen do and sing |
+| `words.js` | everything the game says, one block per language |
+| `art/` | the village and the moon, from a painting by Olya Haydamaka |
+| `fonts/` | Cormorant Garamond, for the title |
+| `wrangler.jsonc`, `_headers`, `.assetsignore` | hosting as a static site on Cloudflare |
+
+Each language in `words.js` has its own jokes, written for it rather than translated. To add a language, copy a block, write your own lines, and add a button for it in `index.html`.
+
+### Privacy
+
+The game collects nothing and loads nothing from other sites. Your snowmen are saved only in your own browser.
+
+### Credits
+
+The idea comes from the snow game on [claude.ai](https://claude.ai/), and all credit for it goes to its authors. This game was written from scratch and extended with more play for kids. It contains no code, images or logos from claude.ai.
+
+The village, the sky and the moon come from a painting by [Olya Haydamaka](https://haydamaka.com/). Her paintings also inspired the winter clothes and the carolers' star.
+
+The music is Shchedryk by Mykola Leontovych (1877–1921), based on a folk melody and in the public domain. The browser sings a shortened version of his four-part setting; there is no recording. The words are the snowmen's own, and the copyrighted English lyrics of Carol of the Bells are not used.
+
+This is an unofficial project, not affiliated with or endorsed by Anthropic. Claude and Anthropic are trademarks of Anthropic, PBC.
+
+### License
+
+The code is under [MIT](LICENSE). The font, Cormorant Garamond, is under the [SIL Open Font License](fonts/OFL.txt). The paintings by Olya Haydamaka are not: the pictures in `art/`, and `preview.jpg` and `docs/screenshot.png` which show them, may not be used outside this game without the artist's permission.

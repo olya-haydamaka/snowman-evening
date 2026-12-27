@@ -1,0 +1,1506 @@
+{
+const $ = id => document.getElementById(id);
+const stage = $('stage'), card = $('card'), cv = $('snow'), g = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const KEY = 'snowman-evening-v1';
+const TAU = Math.PI * 2;
+const FONT = '600 15px ui-rounded, "SF Pro Rounded", "Segoe UI Variable Text", system-ui, sans-serif';
+
+// ---- Tuning ---------------------------------------------------------------
+const CELL = 4;            // width of one snow column, px
+const THIN = 3;            // snow left behind by a rolling ball
+const DEEP = 46;           // columns stop growing here
+const GAIN = 1.15;         // ball area gained per unit of snow area picked up
+const OVERLAP = 0.86;      // how deeply stacked balls sink into each other
+const TOP_HEAVY = 1.2;     // a ball may be at most this much larger than the one below
+const MAX_BALLS = 40;
+const THROW = 480;         // released faster than this, a ball is thrown and bursts on impact
+const SMASH = 260;         // two loose balls meeting faster than this, sideways, both break
+const FALL = [              // flakes per 1000 px of width, fall speed, wind, snow per flake
+  { n: 80, v: 42, wind: 6, add: 34 },
+  { n: 170, v: 62, wind: 14, add: 34 },
+  { n: 480, v: 150, wind: 120, add: 20 },
+];
+const LONELY = [45, 90];   // seconds a single snowman waits before it makes itself a friend
+const LULL = [30, 50];     // seconds nobody touches the game before the snowmen start to sing
+const ENCORE = [120, 200]; // and the pause before they sing again
+const GAZE = 3;            // seconds the snowmen keep watching a pointer that does not move
+const HATS = 7;            // hat styles; the value HATS means bare-headed
+const EARMUFFS = 4;        // the one hat that can't be tipped
+const PALETTE = [          // main, dark and light shade of each outfit
+  ['#e8704f', '#b34d31', '#ffdccd'], ['#3f8f8a', '#2d6865', '#d5ebe6'], ['#d9a53a', '#a5771c', '#fbe9c0'],
+  ['#c23b43', '#8c2731', '#f7d4d3'], ['#5f78c4', '#435799', '#dbe2f7'], ['#9a5a9e', '#713f76', '#f0dbf1'],
+];
+const FEATURES = { color: PALETTE.length, eyes: 4, nose: 4, mouth: 4, neck: 4, btn: 3, blush: 2, arms: 2, talk: 4 };  // variants of each
+
+// ---- State ----------------------------------------------------------------
+let W = 0, H = 0, L = 0, R = 0, top = 0;   // viewport, and the ledge's edges
+let h = new Float32Array(0);               // snow depth per column
+let balls = [], flakes = [], bits = [], hearts = [], hum = [];
+let lastLook = null, lastHat = null, ids = 0;
+let falls = [], landings = [], notice = null;   // who just dropped off the ledge or landed after a toss
+let byes = [];                                  // who is waving or clapping about it
+const pairs = new Map();                   // neighbouring snowmen and what they are up to
+let fall = 0, held = null, press = null, snap = null, time = 0;
+const mouse = { x: 0, y: 0, seen: false, touch: false, rest: Infinity, at: -99 };   // rest: when a lifted finger stops counting, at: when it last moved
+let sound = true;                          // may the snowmen be heard singing?
+let lang = 'uk', T = WORDS.uk;             // the words in use, see words.js
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rnd = (a, b) => a + Math.random() * (b - a);
+const maxR = () => clamp((R - L) * 0.075, 34, 66);
+
+// ---- Snow on the ledge ----------------------------------------------------
+const depth = x => {
+  if (x <= L || x >= R) return 0;
+  const f = clamp((x - L) / CELL - 0.5, 0, h.length - 1), i = Math.floor(f);
+  const v = h[i] + ((h[i + 1] ?? h[i]) - h[i]) * (f - i);
+  const d = Math.min(x - L, R - x);
+  return d < 20 ? v * Math.sqrt(1 - (1 - d / 20) ** 2) : v;
+};
+const surf = x => top - depth(x);
+const restY = (x, r) => {
+  let s = 0;
+  for (let k = -2; k <= 2; k++) s += surf(clamp(x + k * r * 0.25, L + 1, R - 1));
+  return s / 5 - r + Math.min(5, r * 0.12);
+};
+const deposit = (x, area, spread) => {
+  const c = (x - L) / CELL, s = Math.max(1, spread / CELL);
+  const a = Math.max(0, Math.floor(c - 2 * s)), b = Math.min(h.length - 1, Math.ceil(c + 2 * s));
+  const weight = i => Math.exp(-(((i - c) / s) ** 2));
+  let sum = 0;
+  for (let i = a; i <= b; i++) sum += weight(i);
+  if (sum) for (let i = a; i <= b; i++) h[i] = Math.min(DEEP + 24, h[i] + area / CELL * weight(i) / sum);
+};
+const relax = () => {       // steep banks slump sideways
+  for (let i = 1; i < h.length; i++) {
+    const d = h[i] - h[i - 1], over = Math.abs(d) - 2.6;
+    if (over > 0) { const m = Math.sign(d) * over * 0.25; h[i] -= m; h[i - 1] += m; }
+  }
+  for (let i = 1; i < h.length - 1; i++) {   // and sharp ridges round off
+    const bend = h[i] - (h[i - 1] + h[i + 1]) / 2;
+    if (Math.abs(bend) > 0.25) { const m = bend * 0.12; h[i] -= m; h[i - 1] += m / 2; h[i + 1] += m / 2; }
+  }
+};
+const gather = (b, dx) => { // rolling picks up the snow under the ball
+  const half = Math.max(8, b.r * 0.6), take = clamp(Math.abs(dx) / half, 0, 1) * 0.8;
+  const a = Math.max(0, Math.floor((b.x - half - L) / CELL)), z = Math.min(h.length - 1, Math.floor((b.x + half - L) / CELL));
+  let area = 0;
+  for (let i = a; i <= z; i++) {
+    const m = Math.max(0, h[i] - THIN) * take;
+    h[i] -= m; area += m * CELL;
+  }
+  b.r = Math.min(maxR(), Math.sqrt(b.r ** 2 + area * GAIN / Math.PI));
+};
+
+// ---- Snowballs and stacks -------------------------------------------------
+const makeBall = (x, y, r, hat = null, seed = Math.random() * 100) =>
+  ({ x, y, r, hat, seed, vx: 0, vy: 0, a: 0, on: null, kid: null, ground: false, hop: 0,
+    id: ids++, look: null, tx: 0, ty: 0, act: null, lean: 0, thrown: false, broken: false, carry: null, spot: null, aloft: false, fell: false, trip: null, stay: 0, flying: false, work: false });
+const chain = b => { while (b.on) b = b.on; const c = []; for (; b; b = b.kid) c.push(b); return c; };
+const slotY = (p, b) => p.y - (p.r + b.r) * OVERLAP;
+const fits = (b, p) => !p.kid && b.r <= p.r * TOP_HEAVY;
+const detach = b => { if (b.on) { b.on.kid = null; b.on = null; } };
+const puff = (x, y, n, power) => {
+  if (calm) n = Math.ceil(n / 4);
+  for (let i = 0; i < n; i++) bits.push({ x, y, vx: rnd(-1, 1) * power, vy: rnd(-1.1, 0.1) * power, r: rnd(1, 3.2), t: rnd(0.4, 0.9) });
+};
+const attach = (b, p) => {
+  b.on = p; p.kid = b; b.vx = b.vy = 0; b.ground = false;
+  const all = chain(b), head = all[all.length - 1];
+  if (p.look && !head.look) { head.look = p.look; p.look = null; }
+  if (p.hat !== null && head.hat === null) { head.hat = p.hat; p.hat = null; }
+  puff(p.x, p.y - p.r * 0.8, 8, 70);
+  if (all.length >= 3 && head.hat === null) {
+    head.hat = newHat();
+    puff(head.x, head.y, 26, 170);
+    remark(head, pick(T.born));
+    if (!calm) all[0].hop = 1;
+  }
+};
+const crumble = b => {
+  const kid = b.kid;
+  detach(b);
+  if (kid) detach(kid);
+  if (b.x > L && b.x < R) deposit(b.x, Math.PI * b.r ** 2 / GAIN, b.r * 1.3);
+  puff(b.x, b.y, 22, 130);
+  balls = balls.filter(o => o !== b);
+};
+const loose = b => !b.on && !b.kid;
+const burst = b => {        // chunks keep some of the ball's speed; the snow lands on the ledge
+  const { x, y, r, vx, vy } = b, from = bits.length;
+  crumble(b);
+  puff(x, y, Math.round(14 + r * 0.8), 190);
+  for (const p of bits.slice(from)) {
+    p.x += rnd(-0.6, 0.6) * r; p.y += rnd(-0.6, 0.6) * r; p.r *= rnd(1, 2); p.t += 0.3;
+    p.vx += vx * 0.3; p.vy -= Math.abs(vy) * 0.12;
+  }
+};
+const candidate = (b, drop = 0) => {   // drop: how far above the spot still counts
+  let best = null, near = Infinity;
+  const own = chain(b);
+  for (const p of balls) {
+    if (own.includes(p) || !fits(b, p)) continue;
+    const dx = b.x - p.x, dy = b.y - slotY(p, b);
+    const d = Math.hypot(dx, dy < 0 && Math.abs(dx) < p.r * 0.7 ? Math.min(0, dy + drop) : dy);
+    if (d < Math.max(28, p.r * 0.85) && d < near) { near = d; best = p; }
+  }
+  return best;
+};
+
+// ---- What snowmen look like, look at, and do together ---------------------
+const newLook = () => {     // differs from the last snowman in every feature, and favours unused ones
+  const others = balls.filter(b => b.look && !b.kid).map(b => b.look), look = {};
+  for (const f in FEATURES) look[f] = choose(FEATURES[f], others.map(o => o[f]), lastLook?.[f]);
+  return lastLook = look;
+};
+const choose = (n, used, last) => {
+  const count = i => used.filter(u => u === i).length;
+  const free = [...Array(n).keys()].filter(i => i !== last), least = Math.min(...free.map(count));
+  const best = free.filter(i => count(i) === least);
+  return best[Math.floor(Math.random() * best.length)];
+};
+const newHat = () => lastHat = choose(HATS, balls.filter(b => !b.kid && b.hat !== null).map(b => b.hat), lastHat);
+const snowmen = () => balls.filter(b => !b.on && b.kid && b !== held).map(chain).filter(c => c[c.length - 1].look);
+
+const pick = list => list[Math.floor(Math.random() * list.length)];
+// One snowman in four comes from Zakarpattia, and has its own words for some moments: `local` in words.js.
+const local = c => !!T.local.hello && c.at(-1).look?.talk === 3;
+const phrase = (b, key) => { const c = chain(b); return pick(local(c) && T.local[key] || T[key]); };
+const NEAR = 1.1, HUG = 0.6;   // widest gap, as a share of both base radii, for a greeting and for a hug
+const EVEN = 0.78;             // neighbours hug if the shorter one is at least this share of the taller one
+const TINY = 0.6;              // and it gets picked up if it is no more than this; in between they only talk
+const smooth = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+const tall = c => c[0].r + c.at(-1).r + c.slice(1).reduce((sum, b) => sum + (b.r + b.on.r) * OVERLAP, 0);
+const cuddle = (pair, gap) => {   // 'hug', 'lift' or null when neither would work
+  if (gap > HUG) return null;
+  const [small, big] = [...pair].sort((a, b) => tall(a) - tall(b));
+  if (tall(small) >= tall(big) * EVEN) return 'hug';
+  return tall(small) <= tall(big) * TINY && small[0].r <= big.at(-2).r * 0.8 ? 'lift' : null;
+};
+const wave = (head, say) => ({ say, kind: head.hat !== null && head.hat < HATS && head.hat !== EARMUFFS && Math.random() < 0.5 ? 'tip' : 'wave' });
+
+// The moments a conversation can wait for, see `chats` in words.js.
+const wears = c => c.at(-1).hat !== null && c.at(-1).hat < HATS;
+const watched = () => mouse.seen && (!!held || time - mouse.at < GAZE);
+const MOMENTS = {          // a speaks first
+  arrow: () => watched() && !mouse.touch,
+  finger: () => mouse.touch,
+  blizzard: () => fall === 2,
+  quiet: () => fall === 0,
+  hat: (a, b) => wears(b),
+  bare: (a, b) => !wears(b),
+  short: (a, b) => tall(a) < tall(b) * 0.85,
+  fall: () => time - lastFall < 25,
+  crowd: () => snowmen().length > 3,
+  twigs: (a, b) => !b.at(-1).look.arms,
+  mittens: (a, b) => b.at(-1).look.arms === 1,
+  moustache: (a, b) => b.at(-1).look.mouth === 3,
+  glasses: (a, b) => b.at(-1).look.eyes === 3,
+  button: (a, b) => b.at(-1).look.nose === 2,
+  longNose: (a, b) => b.at(-1).look.nose === 3,
+  local: (a, b) => local(b) && !local(a),
+  stranger: (a, b) => local(a) && !local(b),
+  locals: (a, b) => local(a) && local(b),
+  sung: () => time - lastCarol < 60,
+  holidays: () => { const d = new Date(), m = d.getMonth(); return m === 11 || (m === 0 && d.getDate() < 20); },
+};
+let recent = [], remarks = [], lastFall = -99, wander = 14, mutter = 9;
+let alone = rnd(...LONELY), project = null;   // time until a single snowman gets bored, and the friend it is making
+
+const remark = (b, say) => { // one snowman comments on something that just happened
+  const head = chain(b).at(-1);
+  remarks = [...remarks.filter(r => r.head !== head), { head, say, t: 0, len: 1.5 + say.length * 0.04 }];
+};
+const newChat = pair => {
+  const fits = [0, 1].flatMap(first => T.chats.filter(c => !recent.includes(c) && (!c.if || MOMENTS[c.if](pair[first], pair[1 - first]))).map(c => ({ c, first })));
+  const home = fits.filter(f => /^(local|locals|stranger)$/.test(f.c.if));
+  const { c, first } = pick(home.length && Math.random() < 0.4 ? home : fits);
+  recent = [...recent, c].slice(-Math.floor(T.chats.length * 0.3));
+  let at = 0;
+  const lines = c.say.map((say, i) => { const len = 1.4 + say.length * 0.045, l = { say, at, len, who: i % 2 ? 1 - first : first }; at += len; return l; });
+  return { lines, len: at };
+};
+const chatAct = (on, me, other) => {
+  const l = on.lines.find(l => on.t < l.at + l.len) ?? on.lines.at(-1), mine = l.who === me, t = on.t - l.at;
+  return { me, t: on.t, dir: me ? -1 : 1, other, e: smooth(Math.min(on.t, on.len - on.t) / 0.3), kind: mine ? 'talk' : 'listen',
+    say: mine ? l.say : null, sayE: smooth(Math.min(t, l.len - t) / 0.2) };
+};
+
+// Now and then somebody hops over to another place, preferably next to a friend.
+const travel = men => {
+  const able = men.filter(c => !c[0].act && !c[0].work && c[0].ground && !c[0].aloft && time > c[0].stay && c[0].spot.x > L && c[0].spot.x < R);
+  if (!able.length) return false;
+  const c = pick(able), b = c[0], others = balls.filter(o => !o.on && o !== b), from = b.x;
+  const free = x => x > L + b.r + 14 && x < R - b.r - 14 && Math.abs(x - from) > Math.min(110, (R - L) * 0.2) && others.every(o => Math.abs((o.trip?.to ?? o.spot?.x ?? o.x) - x) > o.r + b.r + 6);
+  const beside = men.filter(m => m !== c).flatMap(m => [-1, 1].map(s => m[0].spot.x + s * (m[0].r + b.r) * rnd(1.12, 1.4))).filter(free);
+  const anywhere = Array.from({ length: 12 }, () => rnd(L, R)).filter(free);
+  const spots = beside.length && (Math.random() < 0.65 || !anywhere.length) ? beside : anywhere;
+  if (!spots.length) return false;
+  const to = pick(spots), between = others.filter(o => o.x > Math.min(from, to) - b.r - o.r && o.x < Math.max(from, to) + b.r + o.r);
+  const inWay = between.filter(o => (o.x - from) * (to - o.x) > 0);
+  const over = inWay.length > 0, high = over ? Math.max(...inWay.map(o => tall(chain(o)) + o.r)) + 40 : 0;
+  if (over && high + tall(c) > top) return false;          // no room above to leap over them
+  const n = over ? 1 : Math.max(1, Math.round(Math.abs(to - from) / 75));
+  b.trip = { from, to, n, i: 0, t: 0, high: over ? high : 30, dur: over ? 0.55 + high / 480 : 0.36, air: 0 };
+  if (over || Math.random() < 0.5) remark(b, pick(over ? T.leap : T.stroll));
+  return true;
+};
+const ride = (b, dt) => {    // one physics step of a trip: crouch, fly in an arc, land
+  const p = b.trip, crouch = p.n > 1 ? 0.12 : 0.45, ox = b.x, oy = b.y;
+  p.t += dt;
+  const u = clamp((p.t - crouch) / p.dur, 0, 1), xa = p.from + (p.to - p.from) * p.i / p.n, xb = p.from + (p.to - p.from) * (p.i + 1) / p.n;
+  b.x = xa + (xb - xa) * u;
+  b.y = restY(xa, b.r) * (1 - u) + restY(xb, b.r) * u - 4 * p.high * u * (1 - u) + (u ? 0 : Math.min(4, p.t / crouch * 4));
+  b.vx = (b.x - ox) / dt; b.vy = (b.y - oy) / dt; b.a += (b.x - ox) / b.r * 0.1; b.ground = false;
+  p.air = Math.sin(u * Math.PI);
+  if (u < 1) return;
+  puff(b.x, b.y + b.r * 0.9, p.n > 1 ? 5 : 20, p.n > 1 ? 60 : 130);
+  b.vx = b.vy = 0; p.t = 0;
+  if (++p.i === p.n) { b.trip = null; b.stay = time + 12; }
+};
+
+// A snowman left alone for long rolls three balls and builds itself a neighbour.
+const touching = (a, b) => 2 * Math.sqrt(a * b);   // distance between two touching balls of these sizes, both on the ground
+const plan = man => {        // is there a side with enough room? returns what to build and where
+  const root = man[0], size = clamp(root.r * rnd(0.8, 1.1), 15, maxR()), sizes = [size, size * 0.75, size * 0.56];
+  const least = touching(size, sizes[1]) + touching(sizes[1], root.r) + 45;
+  const room = side => Math.min((side < 0 ? root.x - L : R - root.x) - size - 14,
+    ...balls.filter(o => !o.on && o !== root && (o.x - root.x) * side > 0).map(o => Math.abs(o.x - root.x) - touching(o.r, size) - 8));
+  const side = room(-1) > room(1) ? -1 : 1;
+  if (room(side) < least || balls.length + 3 > MAX_BALLS) return null;
+  root.work = true;
+  return { man: root, side, sizes, home: root.x, spot: root.x + side * Math.min(room(side), rnd(least, least + 120)),
+    phase: 'bored', t: 0, parts: [], ball: null, last: null, from: 0, pace: 0, e: 0, up: 0 };
+};
+const abandon = () => {      // somebody got in the way: leave everything as it is
+  if (!project) return;
+  project.man.work = false; project.man.vx = 0;
+  if (project.ball) project.ball.work = false;
+  project = null; alone = rnd(20, 40);
+};
+const build = dt => {        // one physics step of the work
+  const p = project, { man, side, parts } = p, i = parts.length, crew = chain(man), mine = [...parts, ...(p.ball ? [p.ball] : [])];
+  const inWay = o => !o.on && o.ground && o !== man && o !== held && !mine.includes(o) && (o.x - man.x) * side > 0 && (o.x - p.spot) * side < 0;
+  if (!balls.includes(man) || man === held || !man.kid || !crew.at(-1).look || p.ball?.kid || crew.includes(held) || mine.includes(held)
+    || mine.some(b => !balls.includes(b)) || parts.some((b, n) => n && b.on !== parts[n - 1]) || balls.some(inWay)) return abandon();
+  if (i) p.spot = parts[0].x;
+  p.t += dt;
+  const go = phase => { p.phase = phase; p.t = 0; };
+  const walk = (to, speed) => {
+    const ox = man.x, oy = man.y;
+    man.x += clamp(to - man.x, -speed * dt, speed * dt); p.pace += Math.abs(man.x - ox);
+    man.y = restY(man.x, man.r) - (calm ? 0 : Math.abs(Math.sin(p.pace / 14)) * 5);
+    man.vx = (man.x - ox) / dt; man.vy = (man.y - oy) / dt; man.ground = true;
+    return Math.abs(to - man.x) < 0.5;
+  };
+  if (p.phase === 'bored') {
+    walk(man.x, 0);
+    if (p.t > 2.4) go('back');
+  } else if (p.phase === 'back') {   // return for the next ball
+    if (!walk(p.home, 150) || p.t < 0.3) return;
+    const b = p.ball = p.last = makeBall(man.x + side * touching(6, man.r), 0, 6);
+    b.work = true; b.y = restY(b.x, b.r); balls.push(b); p.from = b.x; puff(b.x, surf(b.x), 5, 50);
+    remark(man, T.making[i]); go('roll');
+  } else if (p.phase === 'roll') {
+    const b = p.ball, goal = i ? p.spot - side * touching(parts[0].r, p.sizes[i]) : p.spot, ox = b.x;
+    b.x += side * Math.min(95 * dt, Math.abs(goal - b.x));
+    gather(b, b.x - ox);
+    b.r = 6 + (p.sizes[i] - 6) * Math.min(1, Math.abs(b.x - p.from) / Math.abs(goal - p.from)) ** 0.7;
+    b.y = restY(b.x, b.r); b.a += (b.x - ox) / b.r;
+    walk(b.x - side * touching(b.r, man.r), 190);
+    if (Math.abs(goal - b.x) > 0.01) return;
+    b.x = goal;
+    if (i) { p.from = b.x; p.low = b.y; go('lift'); }
+    else { b.work = false; b.ground = true; b.stay = time + 25; parts.push(b); p.ball = null; go('back'); }
+  } else if (p.phase === 'lift') {   // up onto the stack
+    const b = p.ball, on = parts.at(-1), u = smooth(p.t / 0.6);
+    b.x = p.from + (on.x - p.from) * u; b.y = p.low + (slotY(on, b) - p.low) * u - 70 * u * (1 - u);
+    walk(man.x, 0);
+    if (p.t < 0.6) return;
+    b.work = false; p.ball = null; parts.push(b); attach(b, on);
+    if (parts.length === 3) remark(b, pick(T.made));
+    go(parts.length < 3 ? 'back' : 'done');
+  } else {                          // look, a friend!
+    walk(man.x, 0);
+    if (p.t < 2.2) return;
+    remark(man, pick(T.together));
+    man.work = false; man.vx = 0; man.stay = parts[0].stay = time + 15; project = null; alone = rnd(...LONELY);
+  }
+};
+
+// ---- Singing «Щедрик» -----------------------------------------------------
+// When nobody has touched the game for a while, one snowman calls the others to sing. They agree, come together,
+// take stars from the sky, dress up and sing. If there are many of them, some stay to listen, then clap and say thanks.
+const BAR = 1.1, BARS = 24;                // seconds in a bar of 3/4, and how many are sung before the last chord
+const WEAR = ['red', 'blue', 'tall', 'kuchma'];   // winter wear: two flowered shawls (khustky), a shawl over a tall hat, and a lambskin hat
+let carol = null, lull = rnd(...LULL), lastCarol = -99;
+const between = (t, from, to, soft = 0.25) => smooth(Math.min(t - from, to - t) / soft);   // 0 outside, 1 inside
+const shuffled = list => list.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+
+const meeting = (group, men) => {   // places side by side, as near as possible to where they stand now
+  const roots = group.map(c => c[0]), at = [0];
+  for (let i = 1; i < roots.length; i++) at.push(at[i - 1] + (roots[i - 1].r + roots[i].r) * 1.22 + 8);
+  const width = at.at(-1), others = balls.filter(o => !o.on && !roots.includes(o)), rest = men.filter(c => !group.includes(c)).map(c => c[0]);
+  const middle = roots.reduce((sum, b) => sum + b.x, 0) / roots.length - width / 2, starts = [];
+  for (let x = L + roots[0].r + 16; x <= R - roots.at(-1).r - 16 - width; x += 6) starts.push(x);
+  const free = x => roots.every((b, i) => others.every(o => Math.abs(o.x - x - at[i]) > o.r + b.r + 6) && rest.every(o => (o.x - b.x) * (o.x - x - at[i]) > 0));
+  const x = starts.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle)).find(free);
+  return roots.map((b, i) => x === undefined ? b.x : x + at[i]);   // no room to meet: everyone sings from their own place
+};
+const walk = (b, to) => {                   // a trip in small hops, over any snowball lying in the way
+  const n = clamp(Math.round(Math.abs(to - b.x) / 75), 1, 8), inWay = balls.filter(o => loose(o) && (o.x - b.x) * (to - o.x) > 0);
+  return { from: b.x, to, n, i: 0, t: 0, high: calm ? 0 : Math.max(30, ...inWay.map(o => o.r * 2 + 14)), dur: 0.36, air: 0 };
+};
+const startCarol = men => {
+  const n = men.length, count = n < 4 ? n : Math.min(4, Math.ceil(n / 2)), from = Math.floor(rnd(0, n - count + 1));
+  const group = men.slice(from, from + count), wear = [pick(WEAR.slice(0, 3))];
+  wear.push(...shuffled(WEAR.filter(w => w !== wear[0])));   // whoever calls always gets a shawl
+  const places = meeting(group, men), hops = Math.max(0, ...group.map((c, i) => Math.abs(places[i] - c[0].x) > 6 ? walk(c[0], places[i]).n : 0));
+  const go = 1.9 + 0.5 * (count - 1) + 1.2, sky = go + (hops ? 0.4 + Math.max(0.81, hops * 0.48) : 0.4);
+  const sing = sky + 0.35 * (count - 1) + 2.4, end = sing + (BARS + 2) * BAR, yes = shuffled(T.carolYes), free = stars.filter(s => !s.off || stars.filter(o => !o.off).length < 4);
+  const singers = shuffled(group).map((c, i) => {
+    const at = group.indexOf(c), to = places[at], star = free.sort((a, b) => Math.abs(a.x - to) - Math.abs(b.x - to)).shift();
+    return { root: c[0], side: at < (count - 1) / 2 ? -1 : 1, wear: wear[i], at: sky + 0.35 * i, to: Math.abs(to - c[0].x) > 6 ? to : null, from: star };
+  });
+  const crowd = men.filter(c => !group.includes(c)).map(c => c[0]), thanks = shuffled(T.carolThanks), says = [];
+  const say = (who, text, at, len = 1.9) => says.push({ who, text, at, len });
+  say(singers[0].root, pick(T.carolCall), 0.2);
+  singers.slice(1).forEach((s, i) => say(s.root, local(chain(s.root)) ? phrase(s.root, 'carolYes') : yes[i], 1.9 + 0.5 * i));
+  if (hops) say(singers[0].root, pick(T.carolCloser), go - 0.9, 1.9);
+  if (crowd.length) say(pick(crowd), pick(T.carolHush), sing - 1.9, 1.8);
+  T.carol.forEach((text, i) => says.push({ line: i, text: '♪ ' + text, at: sing + i * 2 * BAR, len: 2 * BAR }));
+  crowd.slice(0, 3).forEach((c, i) => say(c, thanks[i], end + 0.3 + 0.6 * i, 2.1));
+  if (crowd.length) say(singers[0].root, pick(T.carolBow), end + 2.2, 2);
+  else say(singers[0].root, pick(T.carolEnd), end + 0.4, 2);
+  return { t: 0, singers, crowd, says, go, sky, sing, end, home: end + (crowd.length ? 4 : 2.4), beat: 0, hearts: false };
+};
+const stopCarol = () => {
+  if (!carol) return;
+  hush(); lastCarol = time; lull = rnd(...ENCORE); carol = null;
+};
+const perform = (dt, men) => {
+  const k = carol, t = k.t += dt, on = t - k.sing, singing = on > 0 && t < k.end, here = b => men.some(c => c[0] === b);
+  for (const s of k.singers) if (!here(s.root)) puff(s.root.x, s.root.y - s.root.r * 2, 14, 120);   // taken away: the outfit is gone
+  k.singers = k.singers.filter(s => here(s.root)); k.crowd = k.crowd.filter(here);
+  for (const [root] of men) if (!k.crowd.includes(root) && !k.singers.some(s => s.root === root)) k.crowd.push(root);   // whoever is not singing listens
+  if (k.singers.length < 2 || t > k.home + 1.6) return stopCarol();
+  if (on > -0.3 && t < k.end) singNotes(on); else if (t >= k.end) lastCarol = time;
+  const words = root => {
+    const l = k.says.find(l => t >= l.at && t < l.at + l.len && (l.who ?? k.singers[l.line < 2 ? 0 : l.line % k.singers.length].root) === root);
+    return l ? { say: l.text, sayE: smooth(Math.min(t - l.at, l.at + l.len - t) / 0.2) } : { say: null, sayE: 0 };
+  };
+  const bar = Math.floor(on / BAR), part = on / BAR % 1, note = [0, 1 / 3, 1 / 2, 2 / 3, 1].findLast(n => part >= n) ?? 0;
+  const sway = calm ? 0 : Math.sin(on / BAR * Math.PI);
+  const lead = chain(k.singers[0].root).at(-1), middle = k.singers.reduce((sum, s) => sum + s.root.x, 0) / k.singers.length;
+  k.singers.forEach((s, i) => {
+    const { root } = s, head = chain(root).at(-1), said = words(root);
+    if (s.to !== null && t > k.go) { root.trip = walk(root, s.to); s.to = null; }
+    if (root.trip) { root.act = { kind: 'hop', t: time, dir: Math.sign(root.trip.to - root.trip.from), e: 1, up: root.trip.air, look: i ? lead : { x: middle, y: head.y }, ...said }; return; }
+    const dir = Math.sign(middle - root.x) || s.side;
+    const up = smooth((t - s.at + 0.2) / 0.6) * (1 - smooth((t - k.home - 0.5) / 0.5));
+    if (!up) { root.act = { kind: said.say ? 'talk' : 'listen', t, dir, e: 1, look: i ? lead : k.singers[1] && chain(k.singers[1].root).at(-1), ...said }; return; }
+    const mine = singing && (i === 0 || bar >= 4);           // one voice starts, the others join in
+    s.fly = smooth((t - s.at) / 1.2) * (1 - smooth((t - k.home) / 1.2));
+    root.act = { kind: 'sing', t, dir, side: s.side, e: up, star: s, sway: singing ? sway : 0, ...said,
+      dress: smooth((t - s.at - 1.4) / 0.5) * (1 - smooth((t - k.home - 0.4) / 0.5)), wear: s.wear,
+      open: mine && (calm || bar >= BARS || part - note < 0.12),
+      look: t < k.sing - 0.6 || t > k.home ? s.from : { x: head.x + sway * 25, y: head.y - 6 } };
+    if (singing) for (const b of chain(root)) if (b.on) b.lean = sway * b.r * 0.09;
+    if (mine && !calm && bar !== s.bar && (bar + i) % 2 === 0) hum.push({ x: head.x - s.side * head.r * 0.4, y: head.y - head.r * 1.5, t: 0, p: rnd(0, TAU), two: Math.random() < 0.4 });
+    s.bar = bar;
+  });
+  k.crowd.forEach((root, i) => {
+    if (root.act) return;
+    const near = k.singers.reduce((a, b) => Math.abs(a.root.x - root.x) < Math.abs(b.root.x - root.x) ? a : b).root;
+    const claps = between(t, k.end + 0.1 + 0.15 * i, k.end + 3.4 + 0.15 * i, 0.35), dir = Math.sign(near.x - root.x) || 1;
+    root.act = { kind: claps ? 'clap' : 'listen', t, dir, e: claps || 1, other: near, look: chain(near).at(-1), ...words(root) };
+    if (singing || claps) for (const b of chain(root)) if (b.on) b.lean = b.r * (sway * 0.04 * (singing ? 1 : 0) + dir * 0.08 * claps);
+  });
+  if (t > k.end + 0.5 && !k.hearts) {
+    k.hearts = true;
+    for (const root of k.crowd) { const b = chain(root).at(-1); for (let n = 0; n < 3; n++) hearts.push({ x: b.x + rnd(-14, 14), y: b.y - b.r * 1.2, s: rnd(4, 7), p: rnd(0, TAU), t: -n * 0.3 }); }
+  }
+};
+
+// The music is by Mykola Leontovych (1877–1921) on a folk melody; this is his four-part setting, shortened.
+// Each voice lists its bars: note and length in eighths. The browser sings it, there is no recording.
+const RIFF = 'Bb4:2 A4:1 Bb4:1 G4:2', LOW = 'Bb3:2 A3:1 Bb3:1 G3:2', same = (n, bar) => Array(n).fill(bar);
+const VOICES = [
+  { pan: -0.35, gain: 1, bars: [...same(8, RIFF), ...same(4, 'D5:2 C5:1 D5:1 Bb4:2'), 'G5:2 G5:1 G5:1 F5:1 Eb5:1', 'D5:2 D5:1 D5:1 C5:1 Bb4:1',
+    'C5:2 C5:1 C5:1 D5:1 C5:1', 'G4:2 G4:1 G4:1 G4:2', ...same(2, ['D4:1 E4:1 F#4:1 G4:1 A4:1 Bb4:1', 'C5:1 D5:1 C5:2 Bb4:2']).flat(), ...same(4, RIFF), 'G4:12'] },
+  { pan: 0.35, gain: 0.75, bars: [...same(4, ''), 'G4:6', 'F4:6', 'Eb4:6', 'D4:6', ...same(4, RIFF), ...same(4, 'G4:2 G4:1 G4:1 G4:2'),
+    ...same(2, ['D4:6', 'E4:2 F#4:2 G4:2']).flat(), 'D4:6', 'C4:6', 'F4:6', 'Eb4:6', 'D4:12'] },
+  { pan: -0.12, gain: 0.7, bars: [...same(8, ''), 'D4:6', 'E4:6', 'F4:2 Eb4:2 D4:2', 'G4:1 F4:1 Eb4:2 D4:2', 'D4:2 Eb4:1 Eb4:1 D4:1 C4:1', 'D4:2 D4:1 D4:1 D4:2',
+    'Eb4:2 Eb4:1 Eb4:1 F4:1 Eb4:1', 'D4:2 D4:1 D4:1 D4:2', ...same(4, LOW), ...same(4, 'G3:6'), LOW, 'G3:6'] },
+  { pan: 0.12, gain: 0.8, bars: [...same(8, ''), ...same(4, 'G3:2 G3:1 G3:1 G3:2'), ...same(4, LOW), 'D3:6', 'D3:6', 'D3:6', 'D3:4 Eb3:2', 'F3:6', 'Eb3:6', 'D3:6', 'C3:6', 'G2:12'] },
+];
+const pitch = name => { const [, n, s, o] = name.match(/^(.)([b#]?)(.)$/); return 440 * 2 ** (('C D EF G A B'.indexOf(n) + (s === '#') - (s === 'b') - 9) / 12 + (o - 4)); };
+const NOTES = VOICES.flatMap(v => v.bars.flatMap((bar, i) => {
+  let at = i * BAR;
+  return bar.split(' ').filter(Boolean).map(n => { const [name, long] = n.split(':'), len = long * BAR / 6, note = { v, at, len, hz: pitch(name) }; at += len; return note; });
+})).sort((a, b) => a.at - b.at);
+let ear = null, song = null;               // the audio output, and the performance going on
+const unlock = () => {                     // browsers allow sound only after a tap or a click
+  if (!sound || document.hidden) return;
+  try {
+    if (!ear) { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; ear = new (window.AudioContext ?? window.webkitAudioContext)(); }
+    if (ear.state !== 'running') ear.resume()?.catch(() => {});
+  } catch { ear = null; }
+};
+const voice = (ctx, out, n, at) => {       // a soft «oo» with a little bell on top
+  const gain = ctx.createGain(), low = ctx.createBiquadFilter(), warm = ctx.createBiquadFilter(), pan = ctx.createStereoPanner?.() ?? ctx.createGain(), end = at + n.len * 0.94;
+  low.type = 'lowpass'; low.frequency.value = 900 + n.hz; warm.type = 'peaking'; warm.frequency.value = 620; warm.gain.value = 7;
+  if (pan.pan) pan.pan.value = n.v.pan;
+  const loud = 0.11 * n.v.gain, on = Math.min(0.05, n.len * 0.25);
+  gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(loud, at + on); gain.gain.setTargetAtTime(loud * 0.7, at + on, 0.25); gain.gain.setTargetAtTime(0, end, 0.05);
+  for (const off of [-5, 4]) {              // two singers, never quite in tune
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = n.hz; o.detune.value = off;
+    if (n.len > 0.5) { const wob = ctx.createOscillator(), deep = ctx.createGain(); wob.frequency.value = 5.2; deep.gain.setValueAtTime(0, at); deep.gain.linearRampToValueAtTime(9, at + 0.5); wob.connect(deep).connect(o.detune); wob.start(at); wob.stop(end + 0.4); }
+    o.connect(low); o.start(at); o.stop(end + 0.4);
+  }
+  low.connect(warm).connect(gain).connect(pan).connect(out);
+  if (n.v !== VOICES[0]) return;
+  const bell = ctx.createOscillator(), ring = ctx.createGain();
+  bell.frequency.value = n.hz * 2; ring.gain.setValueAtTime(0, at); ring.gain.linearRampToValueAtTime(0.035, at + 0.008); ring.gain.setTargetAtTime(0, at + 0.01, 0.18);
+  bell.connect(ring).connect(pan); bell.start(at); bell.stop(at + 1.2);
+};
+const singNotes = t => {                    // t: seconds since the first note; plays whatever comes next
+  if (!sound || ear?.state !== 'running') return hush();
+  if (!song) { const out = ear.createGain(); out.gain.value = 0.8; out.connect(ear.destination); song = { out, next: 0, zero: ear.currentTime - t }; }
+  if (Math.abs(ear.currentTime - t - song.zero) > 0.12) song.zero = ear.currentTime - t;   // the picture was held up
+  for (; NOTES[song.next]?.at < t + 0.2; song.next++) if (NOTES[song.next].at > t - 0.05) voice(ear, song.out, NOTES[song.next], Math.max(ear.currentTime, song.zero + NOTES[song.next].at));
+};
+const hush = () => {                        // fade out at once
+  if (!song) return;
+  const { out } = song; song = null;
+  out.gain.setTargetAtTime(0, ear.currentTime, 0.08); setTimeout(() => out.disconnect(), 800);
+};
+
+// The mouse rests on the button that ends it all: everybody panics in their own way until it leaves.
+let scare = null;
+const mix = list => [...list].sort(() => Math.random() - 0.5);
+const frighten = () => {
+  if (held || scare?.on || !snowmen().length) return;
+  const b = $('clear').getBoundingClientRect(), s = stage.getBoundingClientRect(), says = Object.entries(T.scared).map(([role, lines]) => [role, mix(lines)]);
+  stopCarol(); remarks = [];
+  scare = { on: true, t: 0, left: 0, at: { x: b.x + b.width / 2 - s.x, y: b.y - s.y }, roles: mix(says), who: new Map() };
+};
+const panic = (dt, men) => {
+  const s = scare, period = Math.max(5, men.length * 0.9 + 2);
+  s.t += dt; if (!s.on) s.left += dt;
+  if (s.left > 0.5) {
+    scare = null;
+    if (s.t > 1 && men.length) remark(pick(men)[0], pick(T.spared));
+    return;
+  }
+  men.forEach((c, i) => {
+    const root = c[0], head = c.at(-1), roles = s.roles.filter(r => men.length > 1 || r[0] !== 'blame');   // nobody else to blame
+    let m = s.who.get(root);
+    if (!m) { const n = s.who.size; s.who.set(root, m = { n, role: roles[n % roles.length] }); if (!calm && !n && root.ground && !root.trip && !root.work) root.hop = 1; }
+    const [role, lines] = m.role, t = s.t - m.n * 0.12, e = smooth(t / 0.25) * (1 - smooth(s.left / 0.5)), talk = s.t - m.n * 0.9, turn = Math.floor(talk / period), at = talk - turn * period;
+    m.say = lines[(Math.max(0, turn) + Math.floor(m.n / roles.length)) % lines.length];
+    m.sayE = talk < 0 ? 0 : smooth(Math.min(at, 2.3 - at) / 0.2) * (1 - smooth(s.left / 0.2));
+    m.lifts = [...pairs.values()].some(p => p.on?.close === 'lift' && p.on.roots.includes(root));
+    if (m.lifts || root.act || root.trip || root.work || root.aloft || e <= 0) return;    // in the air or hands full
+    const near = [men[i - 1], men[i + 1]].filter(Boolean).sort((a, b) => Math.abs(a[0].x - root.x) - Math.abs(b[0].x - root.x))[0], away = Math.sign(s.at.x - root.x) || 1;
+    const dir = role === 'blame' && near ? Math.sign(near[0].x - root.x) || 1 : away;
+    root.act = { kind: 'scared', role, t: s.t, dir, e, look: role === 'hide' ? { x: head.x, y: head.y } : s.at, say: m.say, sayE: m.sayE };
+    for (const b of c) if (b.on) b.lean = -away * b.r * 0.1 * e;
+  });
+};
+
+const socialize = dt => {
+  if (!held) for (const b of balls) if (b.on && !b.kid && !b.look) b.look = newLook();
+  for (const b of balls) {  // a carried snowman still counts as standing at its own spot
+    b.spot = b.carry ? b.carry.home : { x: b.x, y: b.y };
+    b.aloft = !!b.carry; b.act = b.carry = null; b.lean = 0;
+    if (b.fell && b.kid) b.act = { kind: 'fall', t: time, dir: 1, e: 1, up: 1, other: b };   // arms up!
+    else if (b.flying && b.kid && !b.ground && b !== held) b.act = { kind: 'fall', t: time, dir: 1, e: 1, up: 1, other: b };
+    else if (b.trip) b.act = { kind: 'hop', t: time, dir: Math.sign(b.trip.to - b.trip.from), e: 1, up: b.trip.air, look: { x: b.trip.to, y: b.y } };
+  }
+  if (project) {            // one arm on the ball, leaning into the push
+    const p = project, ease = 1 - Math.exp(-8 * dt);
+    p.e += ((p.phase === 'roll' || p.phase === 'lift') - p.e) * ease;
+    p.up += ((p.phase === 'lift' || p.phase === 'done') - p.up) * ease;
+    if (p.last) p.man.act = { kind: 'work', t: p.t, dir: p.side, e: p.e, up: p.up, ball: p.last, look: p.phase === 'done' ? p.parts.at(-1) : p.last };
+    for (const b of chain(p.man)) if (b.on) b.lean = p.side * b.r * 0.14 * p.e * (1 - p.up);
+  }
+  const men = snowmen().filter(c => !c[0].fell).sort((a, b) => a[0].spot.x - b[0].spot.x), seen = new Set();
+  const gapOf = (a, b) => (b[0].spot.x - a[0].spot.x - a[0].r - b[0].r) / (a[0].r + b[0].r);
+  if (falls.length) lastFall = time;
+  for (const gone of falls) {   // everyone looks, the closest one says goodbye
+    notice = { o: chain(gone).at(-1), t: 2.2 };
+    const near = c => Math.abs(c[0].spot.x - gone.x);
+    const who = men.filter(c => !c[0].aloft && !c[0].trip && c[0].spot.x > L && c[0].spot.x < R).sort((a, b) => near(a) - near(b))[0];
+    if (who) byes = [...byes.filter(b => b.man !== who[0]), { man: who[0], o: notice.o, t: 0, kind: 'bye', len: 3.4, say: pick(gone.kid ? T.bye : T.byeBall) }];
+  }
+  for (const hero of landings) {   // the closest ones clap for a good landing
+    const near = c => Math.abs(c[0].spot.x - hero.x);
+    notice = { o: chain(hero).at(-1), t: 1.6 };
+    const fans = men.filter(c => c[0] !== hero && !c[0].aloft && !c[0].trip && near(c) < Math.max(380, W * 0.3)).sort((a, b) => near(a) - near(b)).slice(0, 3);
+    const words = [...T.bravo].sort(() => Math.random() - 0.5);
+    byes = byes.filter(b => !fans.some(c => c[0] === b.man));
+    fans.forEach((c, i) => byes.push({ man: c[0], o: notice.o, t: -0.2 * i, kind: 'clap', len: 2.8, say: i === 0 || (i === 1 && Math.random() < 0.6) ? words[i] : null }));
+  }
+  if ([...falls, ...landings].some(b => b.kid)) stopCarol();   // something more important happened
+  falls = []; landings = [];
+  byes = byes.filter(b => (b.t += dt) < b.len && men.some(c => c[0] === b.man));
+  for (const b of byes) {
+    b.e = smooth(Math.min(b.t - 0.15, b.len - b.t) / 0.35);
+    b.lifting = [...pairs.values()].some(p => p.on?.close === 'lift' && p.on.roots.includes(b.man));
+    if (b.lifting) continue;    // hands full: only calls out, see below
+    const dir = Math.sign(b.o.x - b.man.x) || 1;
+    b.man.act = { kind: b.kind, t: b.t, dir, e: b.e, other: b.o, look: b.o, say: b.say };
+    for (const part of chain(b.man)) if (part.on) part.lean = dir * part.r * (b.kind === 'bye' ? 0.2 : 0.08) * b.e;
+  }
+
+  if (scare) panic(dt, men);
+  if (men.length < 2) lull = Math.max(lull, 15);
+  else if (!carol && !held && !project && !scare) lull -= dt;
+  const due = !carol && !scare && lull < 0 && !held && men.length > 1;   // everybody finishes what they are doing first
+  if (due && !project && !remarks.length && men.every(c => !c[0].act && !c[0].trip && !c[0].work && c[0].ground) && ![...pairs.values()].some(p => p.on)) carol = startCarol(men);
+  if (carol) perform(dt, men);
+
+  const standing = men.filter(c => !c[0].trip && !c[0].work);   // somebody leaping past or busy does not come between a pair
+  for (const talk of [true, false]) for (let i = 1; i < standing.length; i++) {  // running acts first, then new ones
+    const pair = [standing[i - 1], standing[i]], gap = gapOf(...pair), key = pair[0][0].id + '-' + pair[1][0].id;
+    if (gap > NEAR || Math.abs(pair[0][0].spot.y - pair[1][0].spot.y) > 80) continue;
+    seen.add(key);
+    let p = pairs.get(key);
+    if (!p) pairs.set(key, p = { wait: 1, turn: 0, on: null });
+    if (!!p.on !== talk) continue;
+    if (p.on && pair.some(c => c[0].act)) { p.on = null; p.wait = 2.5; continue; }   // a goodbye interrupts
+    if (!p.on) {
+      p.wait -= dt;
+      if (p.wait > 0 || due || pair.some(c => c[0].act || !c[0].ground)) continue;
+      const heads = pair.map(c => c[c.length - 1]), first = Math.random() < 0.5 ? 0 : 1;
+      if ([...pairs.values()].filter(o => o.on).length > 1) { p.wait = 0.6; continue; }   // not everyone at once
+      // greet first, then cuddles between conversations
+      const turn = p.turn++, close = turn % 3 === 1 ? cuddle(pair, gap) : null, chat = turn && !close ? newChat(pair) : null;
+      p.on = { t: 0, close, chat, ...chat, first, puffed: false, len: { hug: 3.4, lift: 5.6 }[close] ?? chat?.len ?? 3.6, parts: [],
+        small: tall(pair[0]) < tall(pair[1]) ? 0 : 1, homes: pair.map(c => c[0].spot), roots: pair.map(c => c[0]) };
+      p.on.parts[first] = wave(heads[first], phrase(heads[first], 'hello'));
+      p.on.parts[1 - first] = wave(heads[1 - first], heads[first].hat !== null && heads[first].hat < HATS && Math.random() < 0.35 ? phrase(heads[1 - first], 'niceHat') : phrase(heads[1 - first], 'reply'));
+    }
+    const on = p.on; on.t += dt;
+    pair.forEach((c, me) => {
+      if (on.chat) {
+        const act = c[0].act = chatAct(on, me, pair[1 - me][0]);
+        for (const b of c) if (b.on) b.lean = act.dir * b.r * 0.08 * act.e;
+        if (act.say && act.say !== on.last) { on.last = act.say; if (!calm && act.say.endsWith('!')) c[0].hop = 1; }
+        return;
+      }
+      const t = on.close ? on.t : on.t - (me === on.first ? 0 : 1.2), len = on.close ? on.len : 2.4;
+      const dir = me ? -1 : 1, act = c[0].act = { me, t, dir, e: smooth(Math.min(t, len - t) / 0.4), other: pair[1 - me][0], ...(on.close ? { kind: on.close } : on.parts[me]) };
+      let reach = Math.min(0.3, 0.12 + Math.max(0, gap) * 0.5) * (on.close ? 1 : 0.25);
+      if (on.close === 'lift') {   // reach, raise, cuddle, lower, let go
+        act.up = smooth(Math.min(t - 0.5, len - 0.6 - t) / 0.9);
+        act.big = me !== on.small;
+        if (act.big) reach = 0.42 - act.up * 0.3;
+        else { reach = 0; act.say = T.whee; act.sayE = act.up; }
+      }
+      for (const b of c) if (b.on) b.lean = dir * b.r * reach * c[0].act.e;
+    });
+    if (on.close === 'lift') {
+      const baby = pair[on.small][0], body = pair[1 - on.small].at(-2), side = on.small ? 1 : -1, home = on.homes[on.small];
+      const up = baby.act.up, sway = calm ? 0 : Math.sin(on.t * 5) * 3;
+      const x = body.x + side * (body.r * 0.75 + baby.r * 0.6), y = Math.min(home.y - 12, body.y + body.r * 0.7 - baby.r * 0.35);
+      baby.carry = { home, x: home.x + (x - home.x) * up, y: home.y + (y + sway - home.y) * up };
+    }
+    if (on.close && on.t > (on.close === 'lift' ? 1.6 : 0.7) && !on.puffed) {
+      on.puffed = true;
+      const [a, b] = pair.map(c => c[c.length - 1]);
+      for (let n = 0; n < 5; n++) hearts.push({ x: (a.x + b.x) / 2 + rnd(-16, 16), y: Math.min(a.y, b.y) - a.r * 0.6, s: rnd(4, 7), p: rnd(0, TAU), t: -n * 0.22 });
+    }
+    if (on.t > on.len) { p.on = null; p.wait = rnd(2.5, 6); }
+  }
+  for (const b of byes) if (b.lifting && b.man.act) Object.assign(b.man.act, { say: b.say, sayE: b.e, look: b.e > 0 ? b.o : null });
+  if (scare) for (const [root, m] of scare.who) if (m.lifts && root.act?.big) Object.assign(root.act, { say: m.say, sayE: m.sayE, look: scare.at });
+  if (notice && (notice.t -= dt) < 0) notice = null;
+
+  if (held && press.far > 40 && !press.said) {
+    press.said = true;
+    if (held.kid && chain(held).at(-1).look) remark(held, pick(T.lifted));
+  }
+  const idle = men.filter(c => !c[0].act && !c[0].work && c[0].ground);
+  if (!due && !carol && !scare && (mutter -= dt) < 0) { mutter = rnd(11, 20); if (idle.length) { const b = pick(idle)[0]; remark(b, phrase(b, 'solo')); } }
+  if (!calm && !held && !due && !carol && !scare && (wander -= dt) < 0) wander = travel(men) ? rnd(12, 22) : 2;
+  if (!project) {
+    if (men.length !== 1) alone = rnd(...LONELY);
+    else if (!held && (alone -= dt) < 0 && idle.length) {
+      if (project = plan(men[0])) remark(men[0][0], pick(T.bored));
+      else { if (!calm) travel(men); alone = 6; }    // no room here, try another place
+    }
+  }
+  remarks = remarks.filter(r => (r.t += dt) < r.len && balls.includes(r.head));
+  for (const r of remarks) {
+    const root = chain(r.head)[0], sayE = smooth(Math.min(r.t, r.len - r.t) / 0.25);
+    if (!r.head.look || root.act?.say) continue;
+    if (root.act) Object.assign(root.act, { say: r.say, sayE });
+    else root.act = { kind: 'talk', t: r.t, dir: r.head.seed % 2 < 1 ? -1 : 1, e: sayE, sayE, say: r.say };
+  }
+  for (const key of pairs.keys()) if (!seen.has(key)) pairs.delete(key);
+  for (const k of hearts) { k.t += dt; if (k.t > 0) k.y -= 34 * dt; }
+  hearts = hearts.filter(k => k.t < 1.8);
+  for (const n of hum) { n.t += dt; n.y -= 30 * dt; n.x += Math.sin(n.p + n.t * 3) * 14 * dt; }
+  hum = hum.filter(n => n.t < 2.2);
+
+  if (time > mouse.rest) mouse.seen = false;   // the finger is long gone: look around again
+  const row = men.map(c => c.at(-1)), watch = watched();
+  for (const b of balls) {  // heads turn to whatever happens, to a moving pointer, or else to a neighbour
+    if (b.kid || !b.look) continue;
+    const act = chain(b)[0].act, busy = act && act.e > 0 && (act.look || act.other);
+    const i = row.indexOf(b), near = i < 0 ? [] : [row[i - 1], row[i + 1]].filter(Boolean), friend = near[Math.floor((time + b.seed * 7) / 5) % near.length];
+    let tx = Math.sin(time * 0.5 + b.seed) * 0.5, ty = 0;   // all alone: look around
+    if (busy || notice || watch || friend) {
+      const o = busy ? act.look ?? chain(act.other).at(-1) : notice?.o ?? (watch ? mouse : friend), dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy) + (busy ? 15 : 60);
+      tx = dx / d; ty = dy / d;
+    }
+    const ease = 1 - Math.exp(-9 * dt);
+    b.tx += (tx - b.tx) * ease; b.ty += (ty - b.ty) * ease;
+  }
+};
+
+// ---- Physics --------------------------------------------------------------
+const step = dt => {
+  if (project) build(dt);
+  for (const b of balls.filter(b => !b.on).flatMap(chain)) {   // from the ground up
+    if (b.on) {             // stacked: spring to the spot on top of the ball below
+      const p = b.on, firm = chain(b)[0] === held, k = firm ? 2400 : 520, c = firm ? 98 : 38;   // no swaying in the hand
+      b.vx += ((p.x - p.vx * dt + b.lean - b.x) * k + (p.vx - b.vx) * c) * dt;
+      b.vy += ((slotY(p, b) - p.vy * dt - b.y) * k * 2 + (p.vy - b.vy) * c * 1.6) * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (firm) b.x = clamp(b.x, p.x + b.lean - b.r * 0.12, p.x + b.lean + b.r * 0.12);
+      b.a *= Math.exp(-4 * dt);
+      continue;
+    }
+    if (b === held) {
+      const e = 1 - Math.exp(-22 * dt), ox = b.x, oy = b.y;
+      b.x += (mouse.x + press.dx - b.x) * e;
+      b.y += (mouse.y + press.dy - b.y) * e;
+      b.ground = false;
+      if (b.x > L && b.x < R) {
+        const gy = restY(b.x, b.r);
+        if (b.y >= gy - 1) {
+          b.ground = true;
+          if (!b.kid) gather(b, b.x - ox);
+          b.y = restY(b.x, b.r);
+          b.a += (b.x - ox) / b.r;
+        }
+      }
+      const most = b.ground ? 700 : 1500;
+      b.vx = clamp((b.x - ox) / dt, -most, most); b.vy = clamp((b.y - oy) / dt, -most, most);
+      continue;
+    }
+    if (b.carry) {
+      const e = 1 - Math.exp(-20 * dt), dx = (b.carry.x - b.x) * e, dy = (b.carry.y - b.y) * e;
+      b.x += dx; b.y += dy; b.vx = dx / dt; b.vy = dy / dt; b.ground = false; b.hop = 0;
+      continue;
+    }
+    if (b.trip) { ride(b, dt); continue; }
+    if (b.work) continue;    // moved by build()
+    if (b.hop && b.ground) { b.vy = -210; b.ground = false; }
+    b.hop = 0;
+    b.vy += 1800 * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    b.ground = false;
+    if (b.x > L && b.x < R) {
+      const gy = restY(b.x, b.r);
+      if (b.y >= gy) {
+        if (b.thrown && loose(b)) { b.y = gy; b.broken = true; continue; }
+        b.thrown = false;
+        if (b.flying) { b.flying = false; if (b.kid) landings.push(b); }
+        if (b.vy > 260) { puff(b.x, gy + b.r, 8, b.vy * 0.15); b.vy *= -0.16; } else b.vy = 0;
+        b.y = gy; b.ground = true;
+        const slope = (surf(clamp(b.x + b.r, L, R)) - surf(clamp(b.x - b.r, L, R))) / (2 * b.r);
+        if (Math.abs(slope) > 0.3) b.vx += slope * 500 * dt;
+        b.vx *= Math.exp(-3.2 * dt);
+        if (Math.abs(b.vx) < 5) b.vx = 0;
+        b.a += b.vx * dt / b.r;
+      }
+    } else {                // slipping past the corner of the ledge
+      if (!b.fell && b.y > top) { b.fell = true; falls.push(b); }
+      const ex = b.x <= L ? L : R, dx = b.x - ex, dy = b.y - Math.max(b.y, top), d = Math.hypot(dx, dy) || 1;
+      if (d < b.r) {
+        if (b.thrown && loose(b)) { b.broken = true; continue; }
+        const nx = dx / d || (ex === L ? -1 : 1), ny = dy / d, v = b.vx * nx + b.vy * ny;
+        b.x += nx * (b.r - d); b.y += ny * (b.r - d);
+        if (v < 0) { b.vx -= v * nx; b.vy -= v * ny; }
+        b.vx += Math.sign(nx || 1) * 60 * dt;
+      }
+    }
+  }
+  collide();
+  for (const b of balls.filter(b => b.broken)) burst(b);
+  const lost = balls.filter(b => !b.on && b !== held && b.y > H + b.r * 2 + 20).flatMap(chain);
+  if (lost.length) balls = balls.filter(b => !lost.includes(b));
+};
+const collide = () => {
+  for (const a of balls) {
+    if (a.on || a === held || a.broken || a.carry || a.trip || a.work) continue;
+    for (const b of balls) {
+      if (b === a || b.broken || chain(b)[0].carry || chain(b)[0].trip || (chain(b)[0].work && !a.thrown) || (held && chain(held).includes(b))) continue;
+      const dx = a.x - b.x, dy = a.y - b.y, reach = (a.r + b.r) * 0.96, d = Math.hypot(dx, dy) || 0.01;
+      if (d >= reach || chain(a).includes(b)) continue;
+      const nx = dx / d, ny = dy / d;
+      const speed = (b.vx - a.vx) * nx, stacks = !a.ground && a.vy >= 0 && ny < -0.6 && fits(a, b);
+      if (loose(a) && (a.thrown || (loose(b) && speed > SMASH && !stacks))) {
+        a.broken = true;
+        if (loose(b)) b.broken = true;
+        else {              // snowmen only wobble, and complain
+          if (b.on) { b.vx += a.vx * 0.5; b.vy += a.vy * 0.2; }
+          remark(b, phrase(b, 'hits'));
+        }
+        break;
+      }
+      if (stacks) { attach(a, b); break; }
+      const side = Math.sign(dx) || (a.seed > b.seed ? 1 : -1), gap = reach - d;
+      if (a.ground) {
+        const share = b.on ? 1 : b.r ** 2 / (a.r ** 2 + b.r ** 2);
+        a.x += side * Math.min(gap, 3) * share;
+        if (!b.on) b.x -= side * Math.min(gap, 3) * (1 - share);
+        if (a.vx * side < 0) { if (!b.on) b.vx += a.vx * 0.5; a.vx *= -0.2; }
+      } else {
+        a.x += (Math.abs(nx) < 0.2 ? side * 0.3 : nx) * Math.min(gap, 6);
+        a.y += ny * Math.min(gap, 6);
+        const v = a.vx * nx + a.vy * ny;
+        if (v < 0) { a.vx -= v * nx * 1.2; a.vy -= v * ny * 1.2; }
+        if (a.vx * side < 80) a.vx += side * 6;
+      }
+    }
+  }
+};
+
+// ---- Falling snow ---------------------------------------------------------
+const newFlake = (anywhere = false) => ({
+  x: rnd(-0.15, 1.15) * W, y: anywhere ? rnd(0, H) : rnd(-60, -5),
+  z: rnd(0.45, 1), p: rnd(0, TAU), a: rnd(0, TAU), s: rnd(-1.5, 1.5),
+});
+const snowfall = dt => {
+  const f = FALL[fall], want = Math.round(f.n * clamp(W, 500, 2200) / 1000);
+  while (flakes.length < want) {   // extra flakes trail in over a full screen height, not as one band
+    const k = newFlake(true);
+    if (time > 0.1) k.y -= H;
+    flakes.push(k);
+  }
+  const gust = f.wind * (0.7 + 0.5 * Math.sin(time * 0.35));
+  for (const k of flakes) {
+    k.a += k.s * dt;
+    k.x += (gust + Math.sin(time * 1.1 + k.p) * 12) * k.z * dt;
+    k.y += f.v * (0.5 + k.z) * dt;
+    let done = k.y > H + 8;
+    if (k.z > 0.62 && k.x > L && k.x < R && k.y > surf(k.x) && k.y < top + 30) {
+      if (depth(k.x) < DEEP) deposit(k.x, f.add, 14);
+      done = true;
+    } else if (k.x > L && k.x < R && k.y > top) done = true;
+    if (!done && k.z > 0.8) done = balls.some(b => (k.x - b.x) ** 2 + (k.y - b.y) ** 2 < (b.r - 3) ** 2);
+    if (done) Object.assign(k, newFlake(), { dead: flakes.length > want });
+  }
+  if (flakes.length > want) flakes = flakes.filter(k => !k.dead);
+  for (const p of bits) { p.t -= dt; p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  bits = bits.filter(p => p.t > 0 && !(p.vy > 0 && p.x > L && p.x < R && p.y > surf(p.x) + 2));
+};
+
+// ---- Drawing --------------------------------------------------------------
+const grain = (() => {      // paper-like speckle laid over all snow
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 900; i++) {
+    x.fillStyle = Math.random() < 0.6 ? 'rgba(120,130,145,.16)' : 'rgba(255,255,255,.5)';
+    x.fillRect(rnd(0, 160), rnd(0, 160), rnd(0.6, 1.8), rnd(0.6, 1.8));
+  }
+  return g.createPattern(c, 'repeat');
+})();
+const oval = (x, y, rx, ry = rx, a = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fill(); };
+const line = (color, width, ...pts) => {
+  g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round';
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+};
+
+const drawLedge = () => {
+  g.beginPath();
+  g.moveTo(L - 3, top + 13);
+  g.quadraticCurveTo(L - 4, top + 2, L + 3, surf(L + 3));
+  for (let x = L + 6; x < R - 3; x += CELL) g.lineTo(x, surf(x));
+  g.lineTo(R - 3, surf(R - 3));
+  g.quadraticCurveTo(R + 4, top + 2, R + 3, top + 13);
+  g.quadraticCurveTo(R - 6, top + 5, R - 22, top + 4);
+  for (let x = R - 24; x > L + 22; x -= 8) g.lineTo(x, top + 3.5 + Math.sin(x * 0.021) * 1.6 + Math.sin(x * 0.057) * 1.1);
+  g.quadraticCurveTo(L + 6, top + 5, L - 3, top + 13);
+  g.closePath();
+  g.fillStyle = '#e9e9e5'; g.fill();
+  g.save(); g.clip();
+  g.fillStyle = grain; g.fillRect(L - 6, top - 100, R - L + 12, 120);
+  g.fillStyle = 'rgba(40,48,62,.2)';
+  for (const b of balls) if (!b.on && b.x > L && b.x < R) {
+    const up = clamp(1 - (restY(b.x, b.r) - b.y) / 160, 0, 1);
+    if (up) oval(b.x - b.r * 0.25, surf(b.x) + 3, b.r * up, 5 * up);
+  }
+  g.restore();
+};
+
+const outline = b => {
+  g.beginPath();
+  for (let i = 0; i < 44; i++) {
+    const t = i / 44 * TAU, r = b.r * (1 + 0.018 * Math.sin(2 * t + b.seed) + 0.013 * Math.sin(3 * t + b.seed * 2.3) + 0.006 * Math.sin(7 * t + b.seed));
+    g.lineTo(Math.cos(t) * r, Math.sin(t) * r);
+  }
+  g.closePath();
+};
+const drawBall = b => {
+  g.save();
+  g.translate(b.x, b.y); g.rotate(b.a);
+  outline(b);
+  g.fillStyle = '#c3c8cf'; g.fill(); g.clip();
+  g.rotate(-b.a);           // the light stays put while the ball turns
+  g.fillStyle = '#efeeea'; oval(b.r * 0.13, -b.r * 0.15, b.r * 0.99);
+  g.rotate(b.a);
+  g.fillStyle = grain; g.fillRect(-b.r * 1.1, -b.r * 1.1, b.r * 2.2, b.r * 2.2);
+  g.restore();
+};
+
+// A snowman's outfit and features live in the head ball's `look`.
+const drawLimb = (sx, sy, hx, hy, r, look, bow) => {
+  const w = Math.max(1.6, r * 0.09), cx = (sx + hx) / 2, cy = (sy + hy) / 2 + bow * r;
+  const a = Math.atan2(hy - cy, hx - cx), [main, , light] = PALETTE[look.color];
+  g.strokeStyle = '#7a5a45'; g.lineWidth = w; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(cx, cy, hx, hy); g.stroke();
+  g.save(); g.translate(hx, hy); g.rotate(a);
+  if (look.arms) {          // mitten
+    g.fillStyle = main; oval(r * 0.08, -r * 0.14, r * 0.07, r * 0.11, 0.5); oval(r * 0.16, 0, r * 0.2, r * 0.14);
+    g.fillStyle = light; g.beginPath(); g.roundRect(-r * 0.09, -r * 0.13, r * 0.12, r * 0.26, r * 0.04); g.fill();
+  } else {                  // twig fingers
+    for (const t of [-0.75, 0, 0.6]) line('#7a5a45', w * 0.75, [-r * 0.06, 0], [Math.cos(t) * r * 0.27, Math.sin(t) * r * 0.27]);
+  }
+  g.restore();
+};
+// Arms are drawn in three layers: 'under' every snowman, at the 'back' of their own body, or in 'front' of everyone.
+const drawArms = (c, layer) => {
+  const head = c[c.length - 1], body = c[c.length - 2], r = body.r, act = c[0].act;
+  for (const s of [-1, 1]) {
+    let sx = body.x + s * r * 0.8, own = 'back';
+    const sy = body.y - r * 0.2;
+    const rest = -0.6 + (calm ? 0 : Math.sin(time * 1.4 + body.seed) * 0.05);
+    let hx = sx + s * Math.cos(rest) * r * 0.8, hy = sy + Math.sin(rest) * r * 0.8, bow = 0.08;
+    if (act && act.e > 0) {
+      let tx = hx, ty = hy;
+      if (act.kind === 'hug') {
+        // reach level with the own shoulders, around whichever part of the friend is there
+        own = s === act.dir ? 'front' : 'under';
+        if (s === act.dir) {
+          const y = body.y + r * (act.me ? 0.2 : -0.12);
+          const o = chain(act.other).slice(0, -1).reduce((m, b) => Math.abs(b.y - y) < Math.abs(m.y - y) ? b : m);
+          tx = o.x + act.dir * o.r * 0.15; ty = clamp(y, o.y - o.r * 0.6, o.y + o.r * 0.6); bow = 0.2 * act.e;
+        }
+        else {              // the far arm goes behind both bodies, to the friend's back
+          const o = chain(act.other).at(-2);
+          tx = o.x - act.dir * o.r * 0.1; ty = clamp(body.y - r * 0.3, o.y - o.r * 0.6, o.y + o.r * 0.6);
+        }
+      } else if (act.kind === 'lift' || act.kind === 'fall' || act.kind === 'hop') {
+        if (act.big) {      // the near arm goes round behind the little one's back, the far hand holds it from below
+          const o = act.other, near = s === act.dir;
+          own = near ? 'under' : 'front';
+          tx = o.x + act.dir * o.r * (near ? 0.98 : -0.3); ty = o.y + o.r * (near ? -0.2 : -0.3 + 0.95 * act.up); bow = near ? 0.12 : 0.4 * act.up;
+        } else {            // arms up!
+          const a = -1.05 + (calm ? 0 : Math.sin(act.t * 10 + s) * 0.25);
+          tx = hx + (sx + s * Math.cos(a) * r - hx) * act.up; ty = hy + (sy + Math.sin(a) * r - hy) * act.up;
+        }
+      } else if (act.kind === 'work') {   // the near hand pushes the ball
+        if (s === act.dir) { const o = act.ball; own = 'front'; tx = o.x - s * o.r * 0.55; ty = o.y - o.r * 0.55; bow = 0.15; }
+        else { tx = sx + s * r * 0.75; ty = sy - r * 0.35; }
+      } else if (act.kind === 'clap') {
+        own = 'front';
+        tx = body.x + s * r * (calm ? 0.12 : 0.1 + 0.42 * Math.abs(Math.sin(act.t * 9))); ty = body.y - r * 0.05; bow = 0.3 * act.e;
+      } else if (act.kind === 'talk') {   // hands move along with the words
+        const a = rest - (calm ? 0.1 : 0.22 + 0.2 * Math.sin(act.t * 7 + s * 1.3)) * act.sayE;
+        tx = sx + s * Math.cos(a) * r * 0.85; ty = sy + Math.sin(a) * r * 0.85;
+      } else if (act.kind === 'sing') {   // one hand holds the star, the other keeps time
+        const a = s === act.side ? -0.8 : rest - 0.3 - act.sway * 0.25;
+        tx = sx + s * Math.cos(a) * r * 0.85; ty = sy + Math.sin(a) * r * 0.85;
+      } else if (act.kind === 'scared') {
+        const sway = calm ? 0 : Math.sin(act.t * 3.5 + body.seed) * r * 0.04;
+        if (act.role === 'hide') { own = 'front'; tx = head.x + s * head.r * 0.32; ty = head.y - head.r * 0.14; bow = 0.25; }
+        else if (act.role === 'beg') { own = 'front'; tx = body.x + s * r * 0.09; ty = body.y - r * 0.4 + sway; bow = 0.35; }
+        else if (act.role === 'up') { const a = -1.15 + s * sway / r * 2; tx = sx + s * Math.cos(a) * r; ty = sy + Math.sin(a) * r; }
+        else if (s === act.dir) { tx = sx + s * r * 1.1; ty = sy - r * 0.05 + sway; bow = 0; }
+        else { tx = sx + s * r * 0.55; ty = sy - r * 0.75; }
+      } else if (act.kind === 'listen') {  // arms at rest
+      } else if (s === (act.kind === 'bye' ? act.dir : -act.dir)) {
+        if (act.kind === 'tip') { tx = head.x + s * head.r * 0.78; ty = head.y - head.r * (0.62 + 0.4 * act.e); }
+        else { const a = -1 + (calm ? 0 : Math.sin(act.t * 11) * 0.38); tx = sx + s * Math.cos(a) * r; ty = sy + Math.sin(a) * r; }
+      }
+      const far = Math.hypot(tx - sx, ty - sy), most = r * (s === act.dir && act.kind !== 'scared' ? 1.3 : 1.6);   // arms do not stretch
+      if ((own === 'front' || act.big) && far > most) { tx = sx + (tx - sx) * most / far; ty = sy + (ty - sy) * most / far; }
+      if (own === 'front') sx += s * r * 0.18 * (1 - act.e);   // comes round the edge of the body, without a jump
+      hx += (tx - hx) * act.e; hy += (ty - hy) * act.e;
+    }
+    if (act?.kind === 'sing' && s === act.side) act.hand = { x: hx, y: hy, r };
+    if (own === layer) drawLimb(sx, sy, hx, hy, r, head.look, bow);
+  }
+};
+const drawButtons = (b, look) => {
+  const r = b.r;
+  for (const k of [-0.28, 0.08, 0.44]) {
+    const x = b.x + Math.sin(b.seed + k * 9) * r * 0.03, y = b.y + k * r;
+    if (look.btn === 2) {   // wooden toggles
+      g.fillStyle = '#8a5f3c'; g.beginPath(); g.roundRect(x - r * 0.15, y - r * 0.05, r * 0.3, r * 0.1, r * 0.05); g.fill();
+    } else {
+      g.fillStyle = look.btn ? PALETTE[look.color][0] : '#26282b'; oval(x, y, Math.max(1.5, r * (look.btn ? 0.095 : 0.075)));
+    }
+  }
+};
+const drawNeck = (b, look) => {
+  const r = b.r, [main, dark, light] = PALETTE[look.color], s = b.seed % 2 < 1 ? -1 : 1;
+  g.save(); g.translate(b.x, b.y + r * 0.76); g.scale(s, 1);
+  const band = (lo, hi) => {
+    g.beginPath(); g.moveTo(-r * 0.78, -r * 0.2); g.quadraticCurveTo(0, r * 0.22, r * 0.78, -r * 0.2);
+    g.lineTo(r * 0.76, lo); g.quadraticCurveTo(0, hi, -r * 0.76, lo); g.closePath(); g.fill();
+  };
+  if (look.neck < 2) {      // plain or striped scarf
+    g.fillStyle = main;
+    g.beginPath(); g.moveTo(r * 0.3, 0); g.lineTo(r * 0.68, -r * 0.02); g.lineTo(r * 0.78, r * 0.78); g.lineTo(r * 0.42, r * 0.84); g.closePath(); g.fill();
+    for (const y of look.neck ? [0.3, 0.46, 0.62] : [0.62]) line(light, r * 0.07, [r * (0.35 + y * 0.08), r * y], [r * (0.68 + y * 0.1), r * (y - 0.03)]);
+    g.fillStyle = main; band(r * 0.1, r * 0.5);
+    if (look.neck) for (const x of [-0.55, -0.28, 0, 0.26]) line(light, r * 0.07, [r * x, r * (0.02 - x * x * 0.6)], [r * x, r * (0.24 - x * x * 0.5)]);
+    g.fillStyle = dark; oval(r * 0.48, r * 0.13, r * 0.17, r * 0.15);
+  } else if (look.neck === 2) { // bow tie
+    g.fillStyle = main;
+    for (const k of [-1, 1]) { g.beginPath(); g.moveTo(0, r * 0.12); g.quadraticCurveTo(k * r * 0.3, -r * 0.2, k * r * 0.52, -r * 0.12); g.quadraticCurveTo(k * r * 0.44, r * 0.14, k * r * 0.52, r * 0.42); g.quadraticCurveTo(k * r * 0.3, r * 0.42, 0, r * 0.12); g.fill(); }
+    g.fillStyle = dark; oval(0, r * 0.13, r * 0.13, r * 0.15);
+  } else {                  // collar with a bell
+    g.fillStyle = main; band(-r * 0.02, r * 0.38);
+    g.fillStyle = '#e0b34a'; oval(0, r * 0.36, r * 0.19);
+    line('#8a6420', Math.max(1, r * 0.04), [-r * 0.13, r * 0.38], [r * 0.13, r * 0.38]);
+    g.fillStyle = '#8a6420'; oval(0, r * 0.46, r * 0.04);
+  }
+  g.restore();
+};
+const drawFace = (b, look, act) => {
+  const r = b.r, coal = '#222427', [main, dark] = PALETTE[look.color];
+  // Features sit on a sphere that turns, so the whole face points where the snowman looks.
+  const yaw = b.tx * 0.72, pitch = b.ty * 0.24;
+  const at = (u, v) => {
+    const a = Math.asin(u / Math.sqrt(1 - v * v)) + yaw, q = Math.asin(v) + pitch;
+    return { x: b.x + Math.cos(q) * Math.sin(a) * r, y: b.y + Math.sin(q) * r, k: Math.max(0.25, Math.cos(a)) };
+  };
+  const trace = pts => { g.beginPath(); pts.forEach(p => g.lineTo(p.x, p.y)); };
+  if (look.blush) {
+    g.fillStyle = 'rgba(232,112,100,.36)';
+    for (const s of [-1, 1]) { const p = at(s * 0.54, 0.2); oval(p.x, p.y, r * 0.15 * p.k, r * 0.1); }
+  }
+  const scared = act?.kind === 'scared' ? act.e : 0, wide = 1 + 0.35 * scared;   // big eyes
+  const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : 1;
+  for (const s of [-1, 1]) {
+    const p = at(s * 0.31, -0.16);
+    if (shut) {             // eyes closed, smiling
+      g.strokeStyle = coal; g.lineWidth = Math.max(1.4, r * 0.07); g.lineCap = 'round';
+      g.beginPath(); g.ellipse(p.x, p.y + r * 0.05, r * 0.13 * p.k, r * 0.12, 0, Math.PI, TAU); g.stroke();
+    } else if (look.eyes === 1) {
+      g.fillStyle = '#fff'; g.strokeStyle = '#8d949e'; g.lineWidth = Math.max(0.8, r * 0.03);
+      g.beginPath(); g.ellipse(p.x, p.y, r * 0.18 * wide * p.k, r * 0.2 * wide * blink, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = coal; oval(p.x + b.tx * r * 0.07 * p.k, p.y + b.ty * r * 0.08, r * 0.1 * p.k, r * 0.11 * blink);
+    } else {
+      const [w, h] = [[0.1, 0.12], , [0.075, 0.18], [0.08, 0.09]][look.eyes];
+      g.fillStyle = coal; oval(p.x, p.y, r * w * wide * p.k, r * h * wide * blink);
+    }
+    if (look.eyes === 3) {  // round glasses
+      g.strokeStyle = dark; g.lineWidth = Math.max(1, r * 0.055);
+      g.beginPath(); g.ellipse(p.x, p.y, r * 0.23 * p.k, r * 0.22, 0, 0, TAU); g.stroke();
+    }
+  }
+  if (look.eyes === 3) { const p = at(-0.09, -0.18), q = at(0.09, -0.18); line(dark, Math.max(1, r * 0.055), [p.x, p.y], [q.x, q.y]); }
+
+  if ((act?.kind === 'bye' && act.e > 0.3) || act?.kind === 'fall' || scared > 0.3 || (act?.kind === 'sing' && act.open) || (act?.say && act.kind !== 'sing' && !calm && (act.sayE ?? act.e) > 0.6 && Math.sin(time * 17) > 0)) {   // startled or speaking
+    const m = at(0, 0.47); g.fillStyle = '#4a2529'; oval(m.x, m.y, r * 0.1 * m.k, r * 0.13);
+  } else if (look.mouth === 0) {   // row of coal
+    g.fillStyle = coal;
+    for (let i = -2; i <= 2; i++) { const p = at(i * 0.15, 0.5 - i * i * 0.035); oval(p.x, p.y, r * 0.045 * Math.sqrt(p.k), r * 0.045); }
+  } else if (look.mouth === 1) { // drawn smile
+    trace([-3, -2, -1, 0, 1, 2, 3].map(i => at(i * 0.1, 0.5 - i * i * 0.016)));
+    g.strokeStyle = coal; g.lineWidth = Math.max(1.3, r * 0.06); g.lineCap = g.lineJoin = 'round'; g.stroke();
+  } else if (look.mouth === 2) { // laughing
+    trace([[-0.27, 0.36], [0, 0.4], [0.27, 0.36], [0.2, 0.53], [0.09, 0.61], [-0.09, 0.61], [-0.2, 0.53]].map(([u, v]) => at(u, v)));
+    g.closePath(); g.fillStyle = '#7a2f35'; g.strokeStyle = '#7a2f35'; g.lineWidth = r * 0.05; g.lineJoin = 'round'; g.fill(); g.stroke();
+  } else {                  // moustache
+    const m = at(0, 0.52); g.fillStyle = coal; oval(m.x, m.y, r * 0.1 * m.k, r * 0.035);
+    g.fillStyle = '#6b4a35';
+    for (const s of [-1, 1]) { const p = at(s * 0.17, 0.33); oval(p.x, p.y, r * 0.22 * p.k, r * 0.085, s * 0.3); }
+  }
+
+  const n = at(0, 0.08), nx = (n.x - b.x) / r, ny = (n.y - b.y) / r;
+  if (look.nose === 2) {    // round red nose
+    g.fillStyle = '#d2453f'; oval(n.x + nx * r * 0.1, n.y + ny * r * 0.1, r * 0.16);
+    g.fillStyle = 'rgba(255,255,255,.55)'; oval(n.x + nx * r * 0.1 + r * 0.05, n.y + ny * r * 0.1 - r * 0.06, r * 0.045);
+  } else {                  // carrots: medium, stubby and very long
+    const [len, w] = [[1, 0.125], [0.55, 0.16], , [1.6, 0.1]][look.nose];
+    const ex = nx * len * r, ey = (ny * len + 0.06) * r, d = Math.hypot(ex, ey) || 1, px = -ey / d * w * r, py = ex / d * w * r;
+    g.fillStyle = '#e8803f'; oval(n.x, n.y, w * r);
+    g.beginPath(); g.moveTo(n.x + px, n.y + py); g.lineTo(n.x + ex, n.y + ey); g.lineTo(n.x - px, n.y - py); g.fill();
+    g.fillStyle = '#f2a063'; oval(n.x + ex * 0.25 + r * 0.02, n.y + ey * 0.25 - r * 0.03, w * r * 0.35);
+    if (d > r * 0.3) line('#c5602a', Math.max(0.8, r * 0.03), [n.x + ex * 0.35 + px * 0.6, n.y + ey * 0.35 + py * 0.6], [n.x + ex * 0.37, n.y + ey * 0.37]);
+  }
+};
+const drawHat = (b, look, lean, lift) => {
+  const r = b.r, [main, dark, light] = PALETTE[look.color];
+  if (b.hat === null || b.hat >= HATS) return;
+  g.save(); g.translate(b.x + b.tx * r * 0.06, b.y - r * (0.62 + lift * 0.45)); g.rotate(lean + (b.seed % 1 - 0.5) * 0.18 + b.tx * 0.05);
+  if (b.hat === 0) {        // top hat
+    g.fillStyle = '#34373b'; g.beginPath(); g.moveTo(-r * 0.56, 0); g.lineTo(-r * 0.62, -r * 0.98); g.quadraticCurveTo(0, -r * 1.1, r * 0.62, -r * 0.98); g.lineTo(r * 0.56, 0); g.fill();
+    g.fillStyle = '#4a4e53'; g.fillRect(r * 0.38, -r * 0.95, r * 0.12, r * 0.72);
+    g.fillStyle = main; g.fillRect(-r * 0.575, -r * 0.27, r * 1.15, r * 0.22);
+    g.fillStyle = '#34373b'; oval(0, 0, r * 0.98, r * 0.14);
+  } else if (b.hat === 1) { // knitted beanie
+    g.fillStyle = light; oval(0, -r * 0.78, r * 0.23);
+    g.fillStyle = main; g.beginPath(); g.moveTo(-r * 0.8, 0); g.bezierCurveTo(-r * 0.8, -r * 0.9, r * 0.8, -r * 0.9, r * 0.8, 0); g.fill();
+    for (const k of [-0.4, 0, 0.4]) line(dark, r * 0.05, [r * k, -r * 0.2], [r * k * 0.7, -r * 0.54]);
+    g.fillStyle = light; g.beginPath(); g.roundRect(-r * 0.87, -r * 0.16, r * 1.74, r * 0.3, r * 0.13); g.fill();
+  } else if (b.hat === 2) { // bucket
+    g.fillStyle = main; g.beginPath(); g.moveTo(-r * 0.74, r * 0.04); g.lineTo(-r * 0.5, -r * 0.82); g.lineTo(r * 0.5, -r * 0.82); g.lineTo(r * 0.74, r * 0.04); g.fill();
+    g.fillStyle = dark; g.beginPath(); g.moveTo(-r * 0.3, r * 0.04); g.lineTo(-r * 0.24, -r * 0.82); g.lineTo(-r * 0.5, -r * 0.82); g.lineTo(-r * 0.74, r * 0.04); g.fill();
+    line(light, r * 0.1, [-r * 0.77, r * 0.04], [r * 0.77, r * 0.04]);
+  } else if (b.hat === 3) { // stocking cap
+    g.fillStyle = main; g.beginPath(); g.moveTo(-r * 0.78, 0); g.quadraticCurveTo(-r * 0.5, -r * 1.05, r * 0.2, -r * 1.1); g.quadraticCurveTo(r * 0.95, -r * 1, r * 1.08, -r * 0.32); g.quadraticCurveTo(r * 0.75, -r * 0.7, r * 0.6, -r * 0.55); g.quadraticCurveTo(r * 0.72, -r * 0.3, r * 0.78, 0); g.fill();
+    g.fillStyle = '#efeeea'; oval(r * 1.08, -r * 0.26, r * 0.19);
+    g.beginPath(); g.roundRect(-r * 0.88, -r * 0.15, r * 1.76, r * 0.3, r * 0.15); g.fill();
+  } else if (b.hat === EARMUFFS) {
+    g.strokeStyle = dark; g.lineWidth = r * 0.13; g.lineCap = 'round';
+    g.beginPath(); g.arc(0, r * 0.62, r * 1.05, Math.PI * 1.03, Math.PI * 1.97); g.stroke();
+    g.fillStyle = main; for (const s of [-1, 1]) oval(s * r * 1.02, r * 0.6, r * 0.22, r * 0.32);
+    g.fillStyle = light; for (const s of [-1, 1]) oval(s * r * 1.02 + r * 0.05, r * 0.52, r * 0.08, r * 0.12);
+  } else if (b.hat === 5) { // beret
+    line(dark, r * 0.1, [r * 0.12, -r * 0.45], [r * 0.2, -r * 0.68]);
+    g.fillStyle = main; oval(r * 0.14, -r * 0.2, r * 1.02, r * 0.34, -0.12);
+    g.fillStyle = dark; g.beginPath(); g.roundRect(-r * 0.72, -r * 0.06, r * 1.44, r * 0.17, r * 0.08); g.fill();
+  } else {                  // wide-brimmed felt hat
+    g.fillStyle = '#8a5f3c'; g.beginPath(); g.moveTo(-r * 0.6, 0); g.quadraticCurveTo(-r * 0.6, -r * 0.85, -r * 0.3, -r * 0.8); g.quadraticCurveTo(0, -r * 0.62, r * 0.3, -r * 0.8); g.quadraticCurveTo(r * 0.6, -r * 0.85, r * 0.6, 0); g.fill();
+    g.fillStyle = main; g.fillRect(-r * 0.59, -r * 0.27, r * 1.18, r * 0.2);
+    g.fillStyle = '#734c2e'; g.beginPath(); g.moveTo(-r * 1.32, -r * 0.2); g.quadraticCurveTo(0, r * 0.14, r * 1.32, -r * 0.2); g.quadraticCurveTo(r * 0.8, r * 0.2, 0, r * 0.2); g.quadraticCurveTo(-r * 0.8, r * 0.2, -r * 1.32, -r * 0.2); g.fill();
+  }
+  g.restore();
+};
+// What they put on for singing. `k` goes from 0 to 1 while it comes down from above.
+const flower = (x, y, r, color, heart = '#f2c14e') => {
+  g.fillStyle = color; for (let i = 0; i < 5; i++) oval(x + Math.cos(i * TAU / 5 - 1.57) * r * 0.62, y + Math.sin(i * TAU / 5 - 1.57) * r * 0.62, r * 0.5);
+  g.fillStyle = heart; oval(x, y, r * 0.36);
+};
+const leaf = (x, y, r, a) => { g.fillStyle = '#4f8a5b'; oval(x, y, r, r * 0.42, a); };
+const drawShawl = (b, wear, k) => {        // khustka: wraps the head, tied under the chin
+  const r = b.r, high = wear === 'tall';
+  const [base, edge, main, other] = { red: ['#bf2f38', '#8a1f2a', '#f6efe2', '#f2c14e'], blue: ['#2a437a', '#16264a', '#c8492f', '#e0923c'], tall: ['#50617f', '#2d3b56', '#b8452f', '#d98b3a'] }[wear];
+  g.save(); g.translate(b.x, b.y - (1 - k) * r * 1.5); g.globalAlpha = clamp(k * 1.6, 0, 1);
+  g.fillStyle = edge;                       // the two ends and the knot
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, r * 0.95); g.quadraticCurveTo(s * r * 0.3, r * 0.95, s * r * 0.62, r * 1.5); g.quadraticCurveTo(s * r * 0.3, r * 1.62, s * r * 0.08, r * 1.5); g.closePath(); g.fill(); }
+  const dx = b.tx * r * 0.2, dy = r * 0.1 + b.ty * r * 0.08, up = high ? 2.08 : 1.2;
+  const face = () => {                      // the opening; a tall hat shows in it above the forehead
+    if (!high) return g.ellipse(dx, dy, r * 0.76, r * 0.8, 0, 0, TAU);
+    g.moveTo(dx - r * 0.76, dy); g.bezierCurveTo(dx - r * 0.74, dy + r * 0.55, dx - r * 0.42, dy + r * 0.8, dx, dy + r * 0.8); g.bezierCurveTo(dx + r * 0.42, dy + r * 0.8, dx + r * 0.74, dy + r * 0.55, dx + r * 0.76, dy);
+    g.bezierCurveTo(dx + r * 0.78, -r * 0.8, dx * 0.6 + r * 0.6, -r * 1.86, dx * 0.6, -r * 1.86); g.bezierCurveTo(dx * 0.6 - r * 0.6, -r * 1.86, dx - r * 0.78, -r * 0.8, dx - r * 0.76, dy); g.closePath();
+  };
+  if (high) {
+    g.save(); g.beginPath(); face(); g.clip();
+    g.fillStyle = '#1b2742'; g.fillRect(-r * 1.2, -r * 2, r * 2.4, r * 1.56);
+    g.translate(dx * 0.8, 0); g.fillStyle = '#cdd8ea'; g.beginPath(); g.moveTo(-r * 0.62, -r * 0.44); g.lineTo(-r * 0.5, -r * 1.2); g.lineTo(-r * 0.6, -r * 1.74); g.quadraticCurveTo(0, -r * 1.94, r * 0.6, -r * 1.74); g.lineTo(r * 0.5, -r * 1.2); g.lineTo(r * 0.62, -r * 0.44); g.fill();
+    for (let i = -4; i <= 4; i++) line('#8796b6', Math.max(0.8, r * 0.04), [i * r * 0.1, -r * 1.24], [i * r * 0.13, -r * 1.76]);
+    for (let i = 0; i < 4; i++) { const y = -r * (0.68 + i * 0.16); line('#8796b6', Math.max(0.8, r * 0.045), [-r * 0.55, y], [-r * 0.1, y + r * (i % 2 ? 0.05 : 0.1)], [r * 0.55, y - r * 0.03]); }
+    line('#4a3a44', r * 0.15, [-r * 0.66, -r * 0.5], [0, -r * 0.44], [r * 0.66, -r * 0.5]);
+    g.restore();
+  }
+  g.beginPath(); g.moveTo(0, -r * up);
+  g.bezierCurveTo(r * 0.85, -r * up, r * 1.2, -r * (up - 0.7), r * 1.12, r * 0.15); g.bezierCurveTo(r * 1.05, r * 0.7, r * 0.45, r * 1.08, 0, r * 1.1);
+  g.bezierCurveTo(-r * 0.45, r * 1.08, -r * 1.05, r * 0.7, -r * 1.12, r * 0.15); g.bezierCurveTo(-r * 1.2, -r * (up - 0.7), -r * 0.85, -r * up, 0, -r * up); g.closePath();
+  face(); g.fillStyle = base; g.fill('evenodd');
+  g.save(); g.clip('evenodd');
+  for (const [a, size, d] of [[-1.57, 0.2, 1], [-2.25, 0.16, 0.98], [-0.89, 0.16, 0.98], [-2.9, 0.18, 0.96], [-0.24, 0.18, 0.96], [2.6, 0.14, 0.95], [0.54, 0.14, 0.95]]) {
+    const x = Math.cos(a) * r * d, y = Math.sin(a) * r * d * (high && a < 0 ? 1.95 : 1);
+    leaf(x - r * 0.15, y + r * 0.1, r * 0.13, a); leaf(x + r * 0.15, y + r * 0.1, r * 0.13, -a); flower(x, y, r * size, size > 0.17 ? main : other, size > 0.17 ? '#f2c14e' : main);
+  }
+  g.restore();
+  g.beginPath(); face(); g.strokeStyle = edge; g.lineWidth = Math.max(1, r * 0.06); g.stroke();
+  g.fillStyle = base; oval(0, r * 1.02, r * 0.17, r * 0.14);
+  g.restore();
+};
+const drawKuchma = (b, k) => {              // tall lambskin hat with a red top
+  const r = b.r;
+  g.save(); g.translate(b.x + b.tx * r * 0.06, b.y - r * 0.55 - (1 - k) * r * 1.5); g.rotate((b.seed % 1 - 0.5) * 0.14); g.globalAlpha = clamp(k * 1.6, 0, 1);
+  g.fillStyle = '#b8323a'; oval(r * 0.05, -r * 0.92, r * 0.55, r * 0.26);
+  g.fillStyle = '#4a4650'; g.beginPath(); g.moveTo(-r * 0.86, r * 0.1); g.quadraticCurveTo(-r * 0.86, -r * 0.85, -r * 0.55, -r * 0.88); g.quadraticCurveTo(0, -r * 0.7, r * 0.62, -r * 0.88); g.quadraticCurveTo(r * 0.88, -r * 0.8, r * 0.86, r * 0.1); g.quadraticCurveTo(0, r * 0.3, -r * 0.86, r * 0.1); g.fill();
+  g.strokeStyle = '#6b6672'; g.lineWidth = Math.max(0.8, r * 0.045); g.lineCap = 'round';
+  for (let y = 0; y < 4; y++) for (let x = -3; x <= 3; x++) { const px = r * (x * 0.23 + (y % 2) * 0.1 - 0.05), py = r * (0.06 - y * 0.21 + 0.1 * (1 - (x / 3) ** 2)); g.beginPath(); g.arc(px, py, r * 0.075, x + y, x + y + 4.2); g.stroke(); }
+  g.restore();
+};
+const drawStar = (x, y, r, turn, stick) => { // eight points; on a stick it becomes a caroler's star, red and gold with a candle inside
+  const glow = g.createRadialGradient(x, y, 0, x, y, r * 2.6);
+  glow.addColorStop(0, 'rgba(255,214,110,.5)'); glow.addColorStop(1, 'rgba(255,214,110,0)');
+  g.fillStyle = glow; oval(x, y, r * 2.6);
+  g.save(); g.translate(x, y); g.rotate(turn);
+  for (const [color, out, shift] of [['#e59a2c', 0.8, Math.PI / 4], ['#ffd866', 1, 0]]) {
+    g.fillStyle = color; g.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + shift - 1.57, d = i % 2 ? r * 0.36 : r * out; g.lineTo(Math.cos(a) * d, Math.sin(a) * d); }
+    g.closePath(); g.fill();
+  }
+  if (stick) {
+    g.globalAlpha *= stick;
+    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) {
+      const a = i * Math.PI / 4 - 1.57, b = a + s * Math.PI / 8;
+      g.fillStyle = s < 0 ? '#f6a02d' : '#c93d26'; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(b) * r * 0.44, Math.sin(b) * r * 0.44); g.lineTo(Math.cos(a) * r * 1.1, Math.sin(a) * r * 1.1); g.fill();
+    }
+    g.fillStyle = '#dc5a22'; oval(0, 0, r * 0.42); g.strokeStyle = '#f6b04a'; g.lineWidth = Math.max(0.8, r * 0.06); g.beginPath(); g.arc(0, 0, r * 0.34, 0, TAU); g.stroke();
+    line('#fff3cf', Math.max(1, r * 0.1), [0, r * 0.02], [0, r * 0.2]); g.fillStyle = '#ffe27a'; oval(0, -r * 0.12, r * 0.07, r * 0.13);
+  }
+  g.restore();
+};
+// The stars are always up there; the singers borrow the nearest ones and bring them back.
+const stars = Array.from({ length: 12 }, (_, i) => ({ x: 0, y: 0, r: 4.2 + i % 4 * 0.8, p: i * 2.4, lit: 1 }));
+const placeStars = () => {
+  const head = document.querySelector('header').getBoundingClientRect(), low = H * HORIZON * (W < 900 ? 0.76 : 0.66), short = H <= 520;
+  const text = short ? [0, 390] : [W / 2 - 290, W / 2 + 290], m = moonAt();
+  let k = 0;
+  const f = n => { const v = Math.sin(++k * n) * 43758.5; return v - Math.floor(v); };   // the same sky every time
+  stars.forEach((s, i) => {
+    s.off = true;            // stays hidden if there is no room for it
+    for (let tries = 0; tries < 60; tries++) {
+      s.x = (i + 0.15 + f(12.9) * 0.7) / stars.length * W; s.y = 16 + f(7.8) * (low - 16);
+      if (tries > 30) s.x = 12 + f(3.7) * (W - 24);
+      if (s.y > head.top - 12 && s.y < head.bottom + 14 && s.x > text[0] && s.x < text[1]) continue;
+      if (Math.hypot(s.x - m.x, s.y - m.y) < m.size * 0.75 + 12 || stars.some((o, n) => n < i && !o.off && Math.hypot(o.x - s.x, o.y - s.y) < 30)) continue;
+      s.off = false; break;
+    }
+  });
+};
+const drawSky = () => {
+  for (const s of stars) {
+    const away = carol?.singers.some(o => o.from === s && o.root.act?.hand);
+    s.lit = away ? 0 : Math.min(1, s.lit + 0.03);
+    if (!s.lit || s.off) continue;
+    const called = carol && carol.t < carol.sky + 1 && carol.singers.some(o => o.from === s) ? smooth(carol.t / 2) : 0;   // about to be taken: shine brighter
+    g.globalAlpha = s.lit * (0.8 + (calm ? 0 : 0.2 * Math.sin(time * 1.7 + s.p)));
+    drawStar(s.x, s.y, s.r + called * 2.5, 0, 0);
+  }
+  g.globalAlpha = 1;
+};
+const drawCarolStar = act => {
+  const { star: s, hand } = act, { x: fx, y: fy } = s.from, tilt = act.side * 0.12 + act.sway * 0.1, reach = hand.r * 1.05, u = s.fly;
+  const topX = hand.x + Math.sin(tilt) * reach, topY = hand.y - Math.cos(tilt) * reach, stick = smooth((u - 0.85) / 0.15);
+  const at = u => ({ x: fx + (topX - fx) * u + Math.sin(u * Math.PI) * act.side * 40, y: fy + (topY - fy) * u });
+  if (stick) {
+    g.save(); g.globalAlpha = stick; line('#7a5a45', Math.max(2, hand.r * 0.08), [hand.x - Math.sin(tilt) * hand.r * 0.25, hand.y + hand.r * 0.25], [topX, topY]);
+    ['#3f7fd0', '#f2c14e', '#d2453f'].forEach((c, i) => { const w = calm ? 0 : Math.sin(time * 2.4 + i) * 2; line(c, Math.max(1.5, hand.r * 0.06), [topX, topY + hand.r * 0.3], [topX + (i - 1) * hand.r * 0.14 + w, topY + hand.r * (0.8 - (i % 2) * 0.12)]); });
+    g.restore();
+  } else if (!calm && u > 0) { g.fillStyle = '#ffd866'; for (let i = 1; i < 7; i++) { const q = at(Math.max(0, u - i * 0.035)); g.globalAlpha = 0.5 - i * 0.07; oval(q.x, q.y, 3.4 - i * 0.4); } g.globalAlpha = 1; }
+  const p = at(u); drawStar(p.x, p.y, s.from.r + 2 + (hand.r * 0.5 - s.from.r - 2) * u, tilt + (1 - u) * 2.5, stick);
+};
+const drawNote = n => {
+  g.save(); g.globalAlpha = clamp(Math.min(n.t * 4, (2.2 - n.t) * 1.5), 0, 1); g.translate(n.x, n.y); g.rotate(Math.sin(n.p + n.t * 3) * 0.15);
+  g.fillStyle = '#ffe08a'; oval(0, 0, 4.4, 3.3, -0.35); line('#ffe08a', 1.8, [3.7, -1], [3.7, -15]);
+  if (n.two) { g.fillStyle = '#ffe08a'; oval(11, -2, 4.4, 3.3, -0.35); line('#ffe08a', 1.8, [14.7, -3], [14.7, -17]); line('#ffe08a', 3.4, [3.7, -15], [14.7, -17]); }
+  else line('#ffe08a', 2, [3.7, -15], [8.5, -10], [8, -6]);
+  g.restore();
+};
+const drawStack = c => {
+  const n = c.length, head = c[n - 1], look = head.look, act = c[0].act;
+  if (n > 1 && look) drawArms(c, 'back');
+  c.forEach((b, i) => { drawBall(b); if (look && i < n - 1) drawButtons(b, look); });
+  if (!look) return;
+  if (n > 2) drawNeck(head, look);
+  const k = act?.dress ?? 0, shawl = act?.wear !== 'kuchma';
+  if (k && shawl) drawShawl(head, act.wear, k);
+  drawFace(head, look, act);
+  if (k < 1) {              // the everyday hat makes room for the festive one
+    g.save(); g.globalAlpha = 1 - k;
+    drawHat(head, look, n > 1 ? clamp((head.x - c[n - 2].x) / head.r, -0.5, 0.5) : 0, act?.kind === 'tip' ? act.e : k);
+    g.restore();
+  }
+  if (k && !shawl) drawKuchma(head, k);
+};
+const drawHeart = (x, y, s) => {
+  g.beginPath(); g.moveTo(x, y + s); g.bezierCurveTo(x - s * 1.7, y - s * 0.2, x - s * 0.8, y - s * 1.3, x, y - s * 0.4);
+  g.bezierCurveTo(x + s * 0.8, y - s * 1.3, x + s * 1.7, y - s * 0.2, x, y + s); g.fill();
+};
+let bubbles = [];
+const drawSpeech = c => {
+  const act = c[0].act, head = c[c.length - 1];
+  const shown = act?.sayE ?? act?.e;
+  if (!act?.say || shown <= 0) return;
+  g.font = FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = Math.max(48, g.measureText(act.say).width + 24), flat = w / 2 - 22;   // flat: how far from the middle the tail may start
+  const tipX = head.x - act.dir * head.r * 0.3;
+  const x = clamp(tipX - act.dir * Math.min(w * 0.35, flat), w / 2 + 6, W - w / 2 - 6);
+  let y = Math.max(22, head.y - head.r * 2.3 - 20);
+  while (y > 50 && bubbles.some(o => Math.abs(o.x - x) < (o.w + w) / 2 + 4 && Math.abs(o.y - y) < 36)) y -= 12;   // keep bubbles apart
+  bubbles.push({ x, y, w });
+  g.globalAlpha = shown;
+  g.fillStyle = '#f4f3ef';
+  const tail = clamp(tipX, x - flat, x + flat), tip = clamp(tipX, tail - 12, tail + 12);
+  g.beginPath(); g.roundRect(x - w / 2, y - 15, w, 30, 13);
+  g.moveTo(tail + 7, y + 14); g.lineTo(tip, y + 24); g.lineTo(tail - 7, y + 14); g.closePath(); g.fill();   // same path, so no seam
+  g.fillStyle = '#1f2123'; g.fillText(act.say, x, y + 1);
+  g.globalAlpha = 1;
+};
+
+const drawFlakes = () => {
+  g.fillStyle = '#e4e5e4';
+  for (const k of flakes) {
+    g.globalAlpha = 0.25 + k.z * 0.6;
+    oval(k.x, k.y, 2.5 * k.z, 1.7 * k.z, k.a);
+  }
+  g.globalAlpha = 1;
+};
+const draw = () => {
+  g.clearRect(0, 0, W, H);
+  drawSky();
+  drawFlakes();
+  drawLedge();
+  const roots = balls.filter(b => !b.on && b !== held).sort((a, b) => !!a.carry - !!b.carry);
+  if (held) roots.push(held);
+  for (const b of roots) if (b.act?.kind === 'hug' || b.act?.big) drawArms(chain(b), 'under');
+  for (const b of roots) drawStack(chain(b));
+  for (const b of roots) if (['hug', 'clap', 'work', 'scared'].includes(b.act?.kind) || b.act?.big) drawArms(chain(b), 'front');
+  if (carol) for (const s of carol.singers) if (s.root.act?.hand) drawCarolStar(s.root.act);
+  g.fillStyle = '#e8606a';
+  for (const k of hearts) if (k.t > 0) { g.globalAlpha = clamp((1.8 - k.t) * 1.5, 0, 1); drawHeart(k.x + Math.sin(k.p + k.t * 3) * 6, k.y, k.s); }
+  g.globalAlpha = 1;
+  for (const n of hum) drawNote(n);
+  bubbles = [];
+  for (const b of roots) drawSpeech(chain(b));
+  if (snap) {
+    g.setLineDash([5, 6]); g.strokeStyle = '#f2c14e'; g.lineWidth = 2;
+    g.beginPath(); g.arc(snap.x, slotY(snap, held), held.r + 3, 0, TAU); g.stroke(); g.setLineDash([]);
+  }
+  g.fillStyle = '#f2f1ed';
+  for (const p of bits) { g.globalAlpha = clamp(p.t * 2.5, 0, 1); oval(p.x, p.y, p.r); }
+  g.globalAlpha = 1;
+};
+
+// The village, its sky and the moon come from a painting by Olya Haydamaka, see art/.
+const HORIZON = 0.46;       // how far down the page the village stands
+const village = new Image(), moon = new Image();
+const moonAt = () => {
+  const head = document.querySelector('header').getBoundingClientRect(), size = clamp(H * 0.15, 48, 130);
+  if (H <= 520) return { x: W * 0.45, y: H * 0.2, size };
+  return W < 900 ? { x: W * 0.2, y: Math.min(head.bottom + 12 + size * 0.5, H * HORIZON - size * 0.8), size: size * 0.8 } : { x: W * 0.17, y: H * 0.19, size };
+};
+const drawBack = () => {
+  const x = fit($('back')), sky = x.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#1d3a76'); sky.addColorStop(HORIZON, '#3f6096'); sky.addColorStop(1, '#141f38');
+  x.fillStyle = sky; x.fillRect(0, 0, W, H);
+  if (village.naturalWidth) {   // fills the page; on a narrow one the huts in the middle stay in sight
+    const w = village.naturalWidth, tall = village.naturalHeight, land = tall * 0.47, y = H * HORIZON;
+    const s = Math.max(W / w, y / land, (H - y) / (tall - land)), focus = W < w * s * 0.6 ? 0.61 : 0.5;
+    x.drawImage(village, clamp(W / 2 - focus * w * s, W - w * s, 0), y - land * s, w * s, tall * s);
+  }
+  const m = moonAt(), glow = x.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.size * 1.6);
+  glow.addColorStop(0, 'rgba(214,226,250,.2)'); glow.addColorStop(1, 'rgba(214,226,250,0)');
+  x.fillStyle = glow; x.fillRect(0, 0, W, H);
+  if (moon.naturalWidth) { const w = m.size * moon.naturalWidth / moon.naturalHeight; x.drawImage(moon, m.x - w / 2, m.y - m.size / 2, w, m.size); }
+};
+for (const [image, file] of [[village, 'village'], [moon, 'moon']]) { image.onload = () => { if (W) drawBack(); }; image.src = `art/${file}.webp`; }
+const fit = c => {
+  const q = Math.min(2, devicePixelRatio || 1), x = c.getContext('2d');
+  c.width = Math.round(W * q); c.height = Math.round(H * q); x.setTransform(q, 0, 0, q, 0, 0);
+  return x;
+};
+
+// ---- Layout, saving and loading -------------------------------------------
+const layout = () => {
+  const oldL = L, oldSpan = R - L, old = h, s = stage.getBoundingClientRect(), r = card.getBoundingClientRect();
+  if (!s.width || (W === s.width && H === s.height && L === r.left && R === r.right && top === r.top)) return;
+  W = s.width; H = s.height; L = r.left; R = r.right; top = r.top;
+  h = new Float32Array(Math.max(2, Math.floor((R - L) / CELL)));
+  if (old.length) {
+    abandon();
+    for (let i = 0; i < h.length; i++) h[i] = old[Math.floor(i / h.length * old.length)];
+    pairs.clear();
+    for (const b of balls) { b.x = L + ((b.carry?.home.x ?? b.trip?.to ?? b.x) - oldL) / oldSpan * (R - L); b.r = Math.min(b.r, maxR()); b.carry = b.trip = null; }
+    settle();
+  }
+  fit(cv); drawBack(); placeStars();
+};
+const settle = () => {      // put every stack straight onto the snow
+  for (const root of balls) if (!root.on && root !== held) for (const b of chain(root)) {
+    b.vx = b.vy = 0;
+    if (b.on) { b.x = b.on.x; b.y = slotY(b.on, b); } else b.y = restY(b.x, b.r);
+  }
+};
+const save = () => ({
+  v: 3, last: [lastLook, lastHat],
+  h: Array.from(h, v => Math.round(v * 10) / 10), fall, lang, sound,
+  b: balls.map(b => [((b.carry?.home.x ?? b.trip?.to ?? b.x) - L) / (R - L), b.r, b.hat, b.seed, balls.indexOf(b.on), b.look]),
+});
+const load = d => {
+  if (!Array.isArray(d?.h) || !Array.isArray(d.b) || !d.h.length) return false;
+  for (let i = 0; i < h.length; i++) h[i] = clamp(+d.h[Math.floor(i / h.length * d.h.length)] || 0, 0, DEEP + 24);
+  balls = d.b.slice(0, MAX_BALLS).map(([x, r, hat, seed]) => makeBall(L + x * (R - L), 0, clamp(+r || 10, 5, maxR()), hat, seed));
+  d.b.forEach(([, , , , on], i) => { if (balls[i] && balls[on] && on !== i && !balls[on].kid) { balls[i].on = balls[on]; balls[on].kid = balls[i]; } });
+  balls.forEach((b, i) => {
+    const look = d.b[i][5];
+    if (look) { b.look = {}; for (const f in FEATURES) b.look[f] = clamp(look[f] ?? (f === 'talk' ? Math.floor(Math.random() * 4) : 0) | 0, 0, FEATURES[f] - 1); }
+    if (!d.v && b.hat === 4) b.hat = HATS;   // older saves had four hats, and 4 meant none
+  });
+  [lastLook, lastHat] = d.last ?? [null, null];
+  if (d.v > 2 && FALL[d.fall]) fall = d.fall;   // older saves only remember the old default
+  settle();
+  return true;
+};
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save())); } catch {} };
+const fresh = () => {       // fresh snow, two finished snowmen and a loose ball
+  for (let i = 0; i < h.length; i++) {
+    const x = i * CELL, edge = Math.min(i, h.length - i) * CELL;
+    h[i] = 25 + 5 * Math.sin(x * 0.012 + 1) + 3 * Math.sin(x * 0.031) + 10 * Math.exp(-edge / 60);
+  }
+  const m = maxR(), w = R - L;
+  const build = (x, sizes) => sizes.map(k => makeBall(x, 0, m * k)).map((b, i, all) => {
+    if (i) { b.on = all[i - 1]; all[i - 1].kid = b; }
+    return b;
+  });
+  balls = [makeBall(L + w * 0.2, 0, m * 0.42)];
+  for (const [x, sizes] of [[L + w * 0.8, [0.62, 0.46, 0.34]], [L + w * 0.8 - m * 1.6, [0.54, 0.42, 0.32]]]) {
+    const man = build(x, sizes); balls.push(...man);
+    man[2].hat = newHat(); man[2].look = newLook();
+  }
+  settle();
+};
+
+const speak = to => {        // switch the whole page to another language
+  lang = WORDS[to] ? to : 'uk'; T = WORDS[lang];
+  document.documentElement.lang = lang;
+  document.title = $('title').textContent = T.title;
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = T.ui[e.dataset.t].replaceAll(' —', '\u00a0—');   // no line starts with a dash
+  T.ui.credit.split(/\{\w+\}/).forEach((text, i) => $('credit-' + i).textContent = text);
+  cv.setAttribute('aria-label', T.ui.scene);
+  $('lang-' + lang).checked = true;
+  for (const id of ['sound', 'share']) { $(id).setAttribute('aria-label', T.ui[id]); $(id).title = T.ui[id]; }
+  untell();
+  stopCarol(); scare = null; remarks = []; recent = []; byes = []; pairs.clear();   // nobody finishes a sentence in the old language
+};
+
+// ---- Input ----------------------------------------------------------------
+const hit = (x, y) => {
+  let found = null;
+  for (const b of balls) if (Math.hypot(x - b.x, y - b.y) < Math.max(b.r, mouse.touch ? 24 : 16)) if (!found || b.on || !found.on) found = b;
+  return found;
+};
+const onSnow = (x, y) => x > L + 4 && x < R - 4 && y > surf(x) - 16 && y < top + 12;
+const track = e => {
+  const s = stage.getBoundingClientRect();
+  mouse.x = e.clientX - s.left; mouse.y = e.clientY - s.top; mouse.seen = true; mouse.at = time;
+  mouse.touch = e.pointerType !== 'mouse'; mouse.rest = Infinity;
+};
+const inControls = e => e.target.closest('button, fieldset, a');
+const release = () => {
+  if (!held) return;
+  const b = held, p = candidate(b), click = press.far < 5 && performance.now() - press.t < 350;
+  if (click && press.head) { b.hat = ((b.hat ?? HATS) + 1) % (HATS + 1); puff(b.x, b.y - b.r, 8, 80); remark(b, b.hat === HATS ? T.bareHead : phrase(b, 'newHat')); }
+  held = press = snap = null;
+  alone = Math.max(alone, 20);
+  b.stay = time + 8;         // stays where it was put for a while
+  b.thrown = !p && !click && !b.ground && loose(b) && Math.hypot(b.vx, b.vy) > THROW;
+  b.flying = !p && !click && !!b.kid && !!chain(b).at(-1).look && (restY(b.x, b.r) - b.y > 50 || Math.hypot(b.vx, b.vy) > THROW);
+  if (b.flying) remark(b, pick(T.tossed));
+  if (p) attach(b, p);
+  else if (click) b.vx = b.vy = 0;
+  store();
+};
+stage.addEventListener('pointerdown', e => {
+  lull = rnd(...LULL);
+  if (e.button || held || inControls(e)) return;
+  track(e);
+  const { x, y } = mouse;
+  let b = hit(x, y);
+  const head = !!b && !b.kid && !!(b.on || b.look);
+  if (!b) {
+    if (!onSnow(x, y) || balls.length >= MAX_BALLS) return;
+    b = makeBall(x, 0, 7); b.y = restY(x, 7);
+    balls.push(b); gather(b, 4); puff(x, surf(x), 5, 50);
+  }
+  press = { id: e.pointerId, dx: b.x - x, dy: b.y - y, sx: x, sy: y, far: 0, t: performance.now(), head };
+  detach(b);
+  b.thrown = b.fell = b.flying = false; b.trip = null;
+  held = b;
+  try { stage.setPointerCapture(e.pointerId); } catch {}
+  e.preventDefault();
+});
+stage.addEventListener('pointermove', e => {
+  if (held && e.pointerId !== press.id) return;
+  track(e);
+  if (held) press.far = Math.max(press.far, Math.hypot(mouse.x - press.sx, mouse.y - press.sy));
+  stage.style.cursor = held ? 'grabbing' : !inControls(e) && (hit(mouse.x, mouse.y) || onSnow(mouse.x, mouse.y)) ? 'grab' : '';
+});
+stage.addEventListener('pointerleave', () => { if (!held) mouse.seen = false; });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(t, e => { 
+  if (e.pointerType !== 'mouse') mouse.rest = time + 2.5;
+  if (held && e.pointerId === press.id) release();
+});
+stage.addEventListener('contextmenu', e => {
+  if (inControls(e)) return;
+  e.preventDefault();
+  if (e.pointerType === 'touch' || held) return;
+  track(e);
+  const b = hit(mouse.x, mouse.y);
+  if (b) { crumble(b); store(); }
+});
+let resting = 0;             // only a mouse that stays on the button frightens them, not one passing by
+const spare = () => { clearTimeout(resting); if (scare) scare.on = false; };
+$('clear').addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { clearTimeout(resting); resting = setTimeout(frighten, 150); } });
+$('clear').addEventListener('pointerleave', spare);
+$('clear').addEventListener('focus', () => { if ($('clear').matches(':focus-visible')) frighten(); });
+$('clear').addEventListener('blur', spare);
+$('clear').addEventListener('click', () => { clearTimeout(resting); scare = null; release(); for (const b of [...balls]) crumble(b); store(); });
+const mute = on => { sound = on; $('sound').setAttribute('aria-pressed', on); if (on) unlock(); else hush(); };
+$('sound').addEventListener('click', () => { mute(!sound); store(); });
+let telling = 0;
+const tell = (text, ok) => {     // a bubble right above the share button
+  const b = $('share').getBoundingClientRect(), s = stage.getBoundingClientRect(), right = Math.max(12, s.right - b.right - 14), t = $('told');
+  t.textContent = ''; void t.offsetWidth; t.textContent = text;   // emptied first, so that it pops up again
+  t.style.right = right + 'px'; t.style.maxWidth = s.width - right - 12 + 'px'; t.style.bottom = s.bottom - b.top + 14 + 'px';
+  t.style.setProperty('--tail', s.right - b.right + b.width / 2 - 9 - right + 'px');
+  $('share').classList.toggle('ok', ok);
+  clearTimeout(telling); telling = setTimeout(untell, 4500);
+};
+const untell = () => { $('told').textContent = ''; $('share').classList.remove('ok'); };
+$('share').addEventListener('click', async () => {     // phones have a share sheet, elsewhere the link is copied
+  const url = document.querySelector('link[rel=canonical]').href;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) try { return await navigator.share({ title: T.title, text: T.ui.lead, url }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); tell(T.ui.copied, true); } catch { tell(url.replace(/^https:\/\/|\/$/g, ''), false); }
+});
+for (const t of ['pointerup', 'click', 'keydown']) addEventListener(t, unlock);
+document.addEventListener('visibilitychange', () => { if (document.hidden) ear?.suspend?.()?.catch(() => {}); else if (ear) unlock(); });
+for (const r of document.querySelectorAll('[name=fall]')) r.addEventListener('change', () => {
+  fall = +r.value; store();
+  const men = snowmen();
+  if (men.length) remark(pick(men)[0], pick(T.weather[fall]));
+});
+for (const r of document.querySelectorAll('[name=lang]')) r.addEventListener('change', () => {
+  speak(r.value); store();
+  const men = snowmen();
+  if (men.length) { const b = pick(men)[0]; remark(b, phrase(b, 'hello')); }
+});
+
+// ---- Main loop ------------------------------------------------------------
+let last = 0, debt = 0;
+const frame = now => {
+  requestAnimationFrame(frame);
+  const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
+  time += dt; debt += dt;
+  for (; debt >= 1 / 120; debt -= 1 / 120) step(1 / 120);
+  snap = held && candidate(held, 110);
+  socialize(dt); snowfall(dt); relax(); draw();
+};
+const start = d => {
+  let saved = d?.b ? d : null;
+  if (!saved) try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  speak(saved?.lang);
+  sound = saved?.sound !== false; $('sound').setAttribute('aria-pressed', sound);
+  layout();
+  if (!load(saved)) fresh();
+  $('fall-' + fall).checked = true;
+  snowfall(0);
+  const ro = new ResizeObserver(layout); ro.observe(stage); ro.observe(card); ro.observe(document.querySelector('header'));   // the header grows when its font arrives
+  addEventListener('pagehide', store);
+  setInterval(store, 10000);
+  requestAnimationFrame(t => { last = t; frame(t); });
+};
+const hot = window.claude?.hot;
+hot?.snapshot?.(save);
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+}
