@@ -178,6 +178,7 @@ const cuddle = (pair, gap) => {   // 'hug', 'lift' or null when neither would wo
   if (tall(small) >= tall(big) * EVEN) return 'hug';
   return tall(small) <= tall(big) * TINY && small[0].r <= big.at(-2).r * 0.8 ? 'lift' : null;
 };
+const shake = b => calm ? 0 : Math.sin(time * 15) * b.r * 0.045;   // from laughing
 const wave = (head, say) => ({ say, kind: head.hat !== null && head.hat < HATS && head.hat !== EARMUFFS && Math.random() < 0.5 ? 'tip' : 'wave' });
 
 // The moments a conversation can wait for, see `chats` in words.js.
@@ -203,18 +204,25 @@ const MOMENTS = {          // a speaks first
   stranger: (a, b) => local(a) && !local(b),
   locals: (a, b) => local(a) && local(b),
   sung: () => time - lastCarol < 60,
+  thrown: () => time - lastShot < 40,
+  newcomer: () => time - lastBorn < 60 && snowmen().length > 2,
+  late: () => { const h = new Date().getHours(); return h > 20 || h < 5; },
+  newyear: () => { const d = new Date(), m = d.getMonth(), n = d.getDate(); return (m === 11 && n > 30) || (m === 0 && n < 8); },
   holidays: () => { const d = new Date(), m = d.getMonth(); return m === 11 || (m === 0 && d.getDate() < 20); },
 };
-let recent = [], remarks = [], lastFall = -99, wander = 14, mutter = 9;
+const JUST = ['sung', 'thrown', 'newcomer', 'fall'];   // something that just happened, so it is what everybody talks about
+const met = new Map();                     // which two have greeted each other, and when
+let recent = [], remarks = [], lastFall = -99, lastBorn = -99, wander = 14, mutter = 9;
 const running = () => [...pairs.values()].filter(p => p.on), talking = () => running().some(p => p.on.close !== 'hug');
 let breath = 0;                            // a pause after each conversation, before the next one
 let alone = rnd(...LONELY), project = null;   // time until a single snowman gets bored, and the friend it is making
 
-const remark = (b, say, wait = 0) => { // one snowman comments on something that just happened
+const remark = (b, say, wait = 0, how = 'talk') => { // one snowman comments on something that just happened
   const head = chain(b).at(-1);
-  remarks = [...remarks.filter(r => r.head !== head), { head, say, t: -wait, len: 1.5 + say.length * 0.04 }];
+  remarks = [...remarks.filter(r => r.head !== head), { head, say, how, t: -wait, len: (how === 'talk' ? 1.5 : 2.2) + say.length * 0.04 }];
 };
 const introduce = (head, lines) => {   // the first words of a new snowman, and the nearest one answers
+  lastBorn = time;
   const say = pick(lines), x = c => Math.abs(c[0].x - head.x), near = snowmen().filter(c => c.at(-1) !== head).sort((a, b) => x(a) - x(b))[0];
   for (const p of running()) if (!p.on.close) { p.on = null; p.wait = rnd(3, 6); }   // the others stop talking and listen
   remarks = []; remark(head, say);
@@ -222,17 +230,121 @@ const introduce = (head, lines) => {   // the first words of a new snowman, and 
 };
 const newChat = pair => {
   const fits = [0, 1].flatMap(first => T.chats.filter(c => !recent.includes(c) && (!c.if || MOMENTS[c.if](pair[first], pair[1 - first]))).map(c => ({ c, first })));
-  const home = fits.filter(f => /^(local|locals|stranger)$/.test(f.c.if));
-  const { c, first } = pick(home.length && Math.random() < 0.4 ? home : fits);
-  recent = [...recent, c].slice(-Math.floor(T.chats.length * 0.3));
+  const home = fits.filter(f => /^(local|locals|stranger)$/.test(f.c.if)), news = fits.filter(f => JUST.includes(f.c.if)), now = fits.filter(f => f.c.if);
+  const { c, first } = pick([[news, 0.7], [home, 0.4], [now, 0.35]].find(([list, k]) => list.length && Math.random() < k)?.[0] ?? fits);
+  recent = [...recent, c].slice(-Math.floor(T.chats.length * 0.5));
+  const say = c.ha ?? c.oh ?? c.say, joke = !c.say, lines = [];
   let at = 0;
-  const lines = c.say.map((say, i) => { const len = 1.6 + say.length * 0.05, l = { say, at, len, who: i % 2 ? 1 - first : first }; at += len; return l; });
-  return { lines, len: at };
+  say.forEach((text, i) => {               // a breath between the lines, and a longer one before the punchline
+    if (i) at += joke && i === say.length - 1 ? 0.65 : 0.25;
+    const len = 1.6 + text.length * 0.05;
+    lines.push({ say: text, at, len, who: i % 2 ? 1 - first : first }); at += len;
+  });
+  if (joke) {                              // and the other one laughs, or can't believe how bad it was
+    const text = pick(c.ha ? T.laugh : T.groan), len = 1.7;
+    lines.push({ say: text, at, len, who: 1 - lines.at(-1).who, how: c.ha ? 'laugh' : 'groan' }); at += len;
+  }
+  return { lines, len: at, ha: !!c.ha };
 };
 const chatAct = (on, me, other) => {
-  const l = on.lines.find(l => on.t < l.at + l.len) ?? on.lines.at(-1), mine = l.who === me, t = on.t - l.at;
-  return { me, t: on.t, dir: me ? -1 : 1, other, e: smooth(Math.min(on.t, on.len - on.t) / 0.3), kind: mine ? 'talk' : 'listen',
-    say: mine ? l.say : null, sayE: smooth(Math.min(t, l.len - t) / 0.2) };
+  const l = on.lines.find(l => on.t < l.at + l.len) ?? on.lines.at(-1), mine = l.who === me, t = on.t - l.at, both = l.how === 'laugh';
+  const e = smooth(Math.min(on.t, on.len - on.t) / 0.3), react = l.how && t > 0 && (mine || both);
+  return { me, t: on.t, dir: me ? -1 : 1, other, e: react ? smooth(Math.min(t, l.len - t) / 0.25) : e, kind: react ? l.how : mine ? 'talk' : 'listen',
+    say: mine && t > 0 ? l.say : null, sayE: smooth(Math.min(t, l.len - t) / 0.2) };
+};
+
+// ---- Throwing snow --------------------------------------------------------
+// Sometimes one snowman throws a little snowball at another. And one hit by the player may answer, right into the screen.
+let pitching = null, grudge = null, shots = [], splats = [], toss = rnd(20, 40), lastShot = -99, lastGlass = -99;
+const PITCH = [[0, 0.7, 0.1], [0.45, 0.75, 1.05], [0.9, 0.42, -1.15], [1.02, 1.15, -0.4], [1.5, 1, 0.1]];   // time, then where the hand is, in body radii
+const aim = men => {        // who throws at whom: some way apart, with room for the ball above everybody between them
+  const able = men.filter(c => !c[0].act && !c[0].work && !c[0].trip && !c[0].aloft && c[0].ground), options = [];
+  for (const a of able) for (const b of able) {
+    const far = Math.abs(a[0].x - b[0].x);
+    if (a === b || far < (a[0].r + b[0].r) + 45 || far > 900) continue;
+    const between = men.filter(c => (c[0].x - a[0].x) * (b[0].x - c[0].x) > 0), peak = Math.min(a.at(-1).y, b.at(-2).y, ...between.map(c => c.at(-1).y - c.at(-1).r * 2)) - 30;
+    if (peak > 20) options.push({ man: a[0], target: b[0], peak });
+  }
+  if (!options.length) return null;
+  const o = pick(options), dir = Math.sign(o.target.x - o.man.x), short = o.target.x - dir * (o.target.r + rnd(14, 30));
+  return { ...o, dir, t: 0, miss: Math.random() < 0.25 && Math.abs(short - o.man.x) > o.man.r + 40 ? short : null, say: Math.random() < 0.5 ? pick(T.pitch) : null };
+};
+const pane = men => {       // a free spot on the "glass": below the title, above the snowmen and their words
+  const s = stage.getBoundingClientRect(), q = clamp(W * 0.15, 54, 84), text = [...document.querySelectorAll('header > *')].map(e => e.getBoundingClientRect());
+  const spots = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map(k => {
+    const x = W * k, hi = Math.max(8, ...text.filter(r => x + q > r.left - s.left && x - q < r.right - s.left).map(r => r.bottom - s.top + 8));
+    const lo = Math.min(top - 40, ...men.filter(c => Math.abs(c[0].x - x) < q + 90).map(c => c.at(-1).y - c.at(-1).r * 2.3 - 40));
+    return { x, hi, room: lo - hi };
+  });
+  const best = spots.find(p => p.room > q * 2.8) ?? spots.sort((a, b) => b.room - a.room)[0], r = clamp(best.room / 2.8, 22, q);
+  return { x: best.x, y: best.hi + r * 1.05, r };
+};
+const splat = ({ x, y, r }) => {
+  const edge = Array.from({ length: 26 }, (_, i) => { const a = (i + rnd(-0.25, 0.25)) / 26 * TAU, d = i % 2 ? rnd(0.7, 1) : rnd(0.48, 0.6); return [Math.cos(a) * d, Math.sin(a) * d]; });
+  const drops = Array.from({ length: 12 }, () => { const a = rnd(0, TAU), d = rnd(1, 1.35); return [Math.cos(a) * d, Math.sin(a) * d, rnd(0.03, 0.08)]; });
+  splats.push({ x, y, r, t: 0, edge, drops, drips: [-0.34, -0.02, 0.3].map(k => [k + rnd(-0.07, 0.07), rnd(0.3, 0.75), rnd(0.05, 0.08)]) });
+};
+const quit = () => {         // no more throwing; a ball in the air falls apart
+  for (const s of shots) puff(s.x, s.y, 8, 60);
+  pitching = grudge = null; shots = [];
+};
+const pitchSnow = (dt, men, free) => {
+  for (const s of splats) s.t += dt;
+  splats = splats.filter(s => s.t < 2.6);
+  if (scare || carol || project || held?.kid) quit();
+  const here = b => men.find(c => c[0] === b);
+  if (grudge && (grudge.t += dt) > 1.7) {
+    const c = here(grudge.man);
+    if (!c || grudge.t > 6) grudge = null;
+    else if (!pitching && c[0].ground && !c[0].trip && !c[0].aloft && c[0] !== held && !remarks.some(r => r.head === c.at(-1)) && (!c[0].act || c[0].act.kind !== 'bye')) {
+      for (const p of running()) if (p.on.roots.includes(c[0])) { p.on = null; p.wait = 4; }
+      const to = pane(men); lastGlass = time; grudge = null;
+      pitching = { man: c[0], glass: to, dir: Math.sign(to.x - c[0].x) || 1, t: 0, say: pick(T.pitch) };
+    }
+  }
+  if (free && !calm && !held && !pitching && !grudge && !shots.length && men.length > 1 && (toss -= dt) < 0) { pitching = aim(men); toss = pitching ? rnd(35, 70) : 5; }
+  if (pitching) {
+    const p = pitching, c = here(p.man), before = p.t;
+    if (!c || p.man === held || p.man.act || p.man.trip || !p.man.ground || (p.target && !here(p.target))) pitching = null;
+    else {
+      p.t += dt;
+      const i = Math.max(1, PITCH.findIndex(k => k[0] > p.t)), a = PITCH[i - 1], b = PITCH[i] ?? a, u = smooth((p.t - a[0]) / (b[0] - a[0] || 1)), body = c.at(-2);
+      const arm = [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u], out = 1.02;
+      if (before < 0.45 && p.t >= 0.45) puff(p.man.x + p.dir * p.man.r, surf(p.man.x + p.dir * p.man.r), 5, 50);   // scoops up some snow
+      if (before < out && p.t >= out) {
+        const from = { x: body.x + p.dir * body.r * 1.6, y: body.y - body.r * 0.7 }, r = clamp(body.r * 0.28, 5, 9), aimed = p.target && chain(p.target).at(-2);
+        if (p.glass && calm) { splat(p.glass); remark(p.man, pick(T.glass), 0.6); }
+        else shots.push({ ...from, from, r, t: 0, dir: p.dir, man: p.man, glass: p.glass, target: p.target, miss: p.miss, peak: p.peak, a: 0, seed: rnd(0, 100), size: r, dur: p.glass ? 0.75 : 0.5 + Math.abs((aimed ?? from).x - from.x) / 900 });
+      }
+      p.man.act = { kind: 'throw', t: p.t, dir: p.dir, e: smooth(Math.min(p.t, 1.6 - p.t) / 0.2), arm, ball: p.t > 0.45 && p.t < out && clamp(body.r * 0.28, 5, 9),
+        look: p.glass ?? chain(p.target).at(-1), say: p.say, sayE: smooth(Math.min(p.t, 1.5 - p.t) / 0.2) };
+      const back = p.t < 0.45 ? 0.5 : p.t < 0.95 ? -1 : 1;
+      for (const b of c) if (b.on) b.lean = calm ? 0 : p.dir * back * b.r * 0.1 * p.man.act.e;
+      if (p.t > 1.6) pitching = null;
+    }
+  }
+  for (const s of shots) {
+    s.t += dt; s.a += dt * 6;
+    const u = Math.min(1, s.t / s.dur);
+    if (s.glass) {           // straight at the viewer, bigger and bigger
+      const k = u * u;
+      s.x = s.from.x + (s.glass.x - s.from.x) * u; s.y = s.from.y + (s.glass.y - s.from.y) * u - 40 * u * (1 - u); s.r = s.size + (s.glass.r * 0.8 - s.size) * k;
+      if (u === 1) { splat(s.glass); puff(s.x, s.y, 20, 220); if (here(s.man)) remark(s.man, pick(T.glass), 0.5); }
+    } else {
+      const c = here(s.target), at = s.miss !== null ? { x: s.miss, y: surf(s.miss) } : c?.at(-2);
+      if (!at) { puff(s.x, s.y, 8, 60); s.done = true; continue; }
+      const goal = { x: at.x - (s.miss === null ? s.dir * at.r * 0.8 : 0), y: at.y }, bend = 2 * (Math.min(s.peak, s.from.y - 30) - (s.from.y + goal.y) / 2);
+      s.x = s.from.x + (goal.x - s.from.x) * u; s.y = s.from.y + (goal.y - s.from.y) * u + bend * 2 * u * (1 - u);
+      if (u === 1) {
+        puff(s.x, s.y, 16, 130); lastShot = time;
+        if (s.miss !== null) { deposit(s.x, 40, 12); if (here(s.man)) remark(s.man, pick(T.missed)); remark(s.target, pick(T.dodged), 2); }
+        else { at.vx += s.dir * 130; c.at(-1).vx += s.dir * 60; remark(s.target, phrase(s.target, 'hits')); if (here(s.man)) remark(s.man, pick(T.sorry), 2); }
+      }
+    }
+    if (u === 1) s.done = true;
+    notice = { o: s, t: 0.5 };   // everybody follows it with their eyes
+  }
+  shots = shots.filter(s => !s.done);
 };
 
 // Now and then somebody hops over to another place, preferably next to a friend.
@@ -337,12 +449,11 @@ const build = dt => {        // one physics step of the work
   }
 };
 
-// ---- Singing «Щедрик» -----------------------------------------------------
+// ---- Singing carols -------------------------------------------------------
 // When nobody has touched the game for a while, one snowman calls the others to sing. They agree, come together,
 // take stars from the sky, dress up and sing. If there are many of them, some stay to listen, then clap and say thanks.
-const BAR = 1.1, BARS = 24;                // seconds in a bar of 3/4, and how many are sung before the last chord
 const WEAR = ['red', 'blue', 'tall', 'kuchma'];   // winter wear: two flowered shawls (khustky), a shawl over a tall hat, and a lambskin hat
-let carol = null, lull = rnd(...LULL), lastCarol = -99;
+let carol = null, lull = rnd(...LULL), lastCarol = -99, turn = 0;   // turn: how many songs they have sung, they take turns
 const between = (t, from, to, soft = 0.25) => smooth(Math.min(t - from, to - t) / soft);   // 0 outside, 1 inside
 const shuffled = list => list.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
 
@@ -361,44 +472,46 @@ const walk = (b, to) => {                   // a trip in small hops, over any sn
   return { from: b.x, to, n, i: 0, t: 0, high: calm ? 0 : Math.max(30, ...inWay.map(o => o.r * 2 + 14)), dur: 0.36, air: 0 };
 };
 const startCarol = men => {
+  const words = T.songs[turn++ % T.songs.length], tune = SONGS[words.name];
   const n = men.length, count = n < 4 ? n : Math.min(4, Math.ceil(n / 2)), from = Math.floor(rnd(0, n - count + 1));
   const group = men.slice(from, from + count), wear = [pick(WEAR.slice(0, 3))];
   wear.push(...shuffled(WEAR.filter(w => w !== wear[0])));   // whoever calls always gets a shawl
   const places = meeting(group, men), hops = Math.max(0, ...group.map((c, i) => Math.abs(places[i] - c[0].x) > 6 ? walk(c[0], places[i]).n : 0));
   const go = 1.9 + 0.5 * (count - 1) + 1.2, sky = go + (hops ? 0.4 + Math.max(0.81, hops * 0.48) : 0.4);
-  const sing = sky + 0.35 * (count - 1) + 2.4, end = sing + (BARS + 2) * BAR, yes = shuffled(T.carolYes), free = stars.filter(s => !s.off || stars.filter(o => !o.off).length < 4);
+  const sing = sky + 0.35 * (count - 1) + 2.4, end = sing + (tune.bars + tune.tail) * tune.bar, yes = shuffled(T.carolYes), free = stars.filter(s => !s.off || stars.filter(o => !o.off).length < 4);
   const singers = shuffled(group).map((c, i) => {
     const at = group.indexOf(c), to = places[at], star = free.sort((a, b) => Math.abs(a.x - to) - Math.abs(b.x - to)).shift();
     return { root: c[0], side: at < (count - 1) / 2 ? -1 : 1, wear: wear[i], at: sky + 0.35 * i, to: Math.abs(to - c[0].x) > 6 ? to : null, from: star };
   });
-  const crowd = men.filter(c => !group.includes(c)).map(c => c[0]), thanks = shuffled(T.carolThanks), says = [];
+  const crowd = men.filter(c => !group.includes(c)).map(c => c[0]), thanks = shuffled([...T.carolThanks, ...words.thanks]), says = [];
   const say = (who, text, at, len = 1.9) => says.push({ who, text, at, len });
-  say(singers[0].root, pick(T.carolCall), 0.2);
+  say(singers[0].root, pick(words.call), 0.2);
   singers.slice(1).forEach((s, i) => say(s.root, local(chain(s.root)) ? phrase(s.root, 'carolYes') : yes[i], 1.9 + 0.5 * i));
   if (hops) say(singers[0].root, pick(T.carolCloser), go - 0.9, 1.9);
   if (crowd.length) say(pick(crowd), pick(T.carolHush), sing - 1.9, 1.8);
-  T.carol.forEach((text, i) => says.push({ line: i, text: '♪ ' + text, at: sing + i * 2 * BAR, len: 2 * BAR }));
+  const long = tune.each * tune.bar;           // a line of words takes this long
+  words.lines.forEach((text, i) => says.push({ line: i, text: '♪ ' + text, at: sing + i * long, len: long }));
   crowd.slice(0, 3).forEach((c, i) => say(c, thanks[i], end + 0.3 + 0.6 * i, 2.1));
   if (crowd.length) say(singers[0].root, pick(T.carolBow), end + 2.2, 2);
   else say(singers[0].root, pick(T.carolEnd), end + 0.4, 2);
-  return { t: 0, singers, crowd, says, go, sky, sing, end, home: end + (crowd.length ? 4 : 2.4), beat: 0, hearts: false };
+  return { t: 0, tune, singers, crowd, says, go, sky, sing, end, home: end + (crowd.length ? 4 : 2.4), beat: 0, hearts: false };
 };
 const stopCarol = () => {
   if (!carol) return;
   hush(); lastCarol = time; lull = rnd(...ENCORE); carol = null;
 };
 const perform = (dt, men) => {
-  const k = carol, t = k.t += dt, on = t - k.sing, singing = on > 0 && t < k.end, here = b => men.some(c => c[0] === b);
+  const k = carol, { bar: BAR, bars: BARS, join, each, beats } = k.tune, t = k.t += dt, on = t - k.sing, singing = on > 0 && t < k.end, here = b => men.some(c => c[0] === b);
   for (const s of k.singers) if (!here(s.root)) puff(s.root.x, s.root.y - s.root.r * 2, 14, 120);   // taken away: the outfit is gone
   k.singers = k.singers.filter(s => here(s.root)); k.crowd = k.crowd.filter(here);
   for (const [root] of men) if (!k.crowd.includes(root) && !k.singers.some(s => s.root === root)) k.crowd.push(root);   // whoever is not singing listens
   if (k.singers.length < 2 || t > k.home + 1.6) return stopCarol();
-  if (on > -0.3 && t < k.end) singNotes(on); else if (t >= k.end) lastCarol = time;
+  if (on > -0.3 && t < k.end) singNotes(k.tune, on); else if (t >= k.end) lastCarol = time;
   const words = root => {
-    const l = k.says.find(l => t >= l.at && t < l.at + l.len && (l.who ?? k.singers[l.line < 2 ? 0 : l.line % k.singers.length].root) === root);
+    const l = k.says.find(l => t >= l.at && t < l.at + l.len && (l.who ?? k.singers[l.line * each < join ? 0 : l.line % k.singers.length].root) === root);
     return l ? { say: l.text, sayE: smooth(Math.min(t - l.at, l.at + l.len - t) / 0.2) } : { say: null, sayE: 0 };
   };
-  const bar = Math.floor(on / BAR), part = on / BAR % 1, note = [0, 1 / 3, 1 / 2, 2 / 3, 1].findLast(n => part >= n) ?? 0;
+  const bar = Math.floor(on / BAR), part = on / BAR % 1, note = beats.findLast(n => part >= n) ?? 0;
   const sway = calm ? 0 : Math.sin(on / BAR * Math.PI);
   const lead = chain(k.singers[0].root).at(-1), middle = k.singers.reduce((sum, s) => sum + s.root.x, 0) / k.singers.length;
   k.singers.forEach((s, i) => {
@@ -408,7 +521,7 @@ const perform = (dt, men) => {
     const dir = Math.sign(middle - root.x) || s.side;
     const up = smooth((t - s.at + 0.2) / 0.6) * (1 - smooth((t - k.home - 0.5) / 0.5));
     if (!up) { root.act = { kind: said.say ? 'talk' : 'listen', t, dir, e: 1, look: i ? lead : k.singers[1] && chain(k.singers[1].root).at(-1), ...said }; return; }
-    const mine = singing && (i === 0 || bar >= 4);           // one voice starts, the others join in
+    const mine = singing && (i === 0 || bar >= join);           // one voice starts, the others join in
     s.fly = smooth((t - s.at) / 1.2) * (1 - smooth((t - k.home) / 1.2));
     root.act = { kind: 'sing', t, dir, side: s.side, e: up, star: s, sway: singing ? sway : 0, ...said,
       dress: smooth((t - s.at - 1.4) / 0.5) * (1 - smooth((t - k.home - 0.4) / 0.5)), wear: s.wear,
@@ -431,22 +544,45 @@ const perform = (dt, men) => {
   }
 };
 
-// The music is by Mykola Leontovych (1877–1921) on a folk melody; this is his four-part setting, shortened.
 // Each voice lists its bars: note and length in eighths. The browser sings it, there is no recording.
+// eighths and bar: how many of them and how many seconds are in a bar, bars: how many are sung before the end, tail: how many more the last chord lasts,
+// each: bars to a line of words, join: the bar where the others join in, beats: where in a bar the mouths open.
 const RIFF = 'Bb4:2 A4:1 Bb4:1 G4:2', LOW = 'Bb3:2 A3:1 Bb3:1 G3:2', same = (n, bar) => Array(n).fill(bar);
-const VOICES = [
-  { pan: -0.35, gain: 1, bars: [...same(8, RIFF), ...same(4, 'D5:2 C5:1 D5:1 Bb4:2'), 'G5:2 G5:1 G5:1 F5:1 Eb5:1', 'D5:2 D5:1 D5:1 C5:1 Bb4:1',
-    'C5:2 C5:1 C5:1 D5:1 C5:1', 'G4:2 G4:1 G4:1 G4:2', ...same(2, ['D4:1 E4:1 F#4:1 G4:1 A4:1 Bb4:1', 'C5:1 D5:1 C5:2 Bb4:2']).flat(), ...same(4, RIFF), 'G4:12'] },
-  { pan: 0.35, gain: 0.75, bars: [...same(4, ''), 'G4:6', 'F4:6', 'Eb4:6', 'D4:6', ...same(4, RIFF), ...same(4, 'G4:2 G4:1 G4:1 G4:2'),
-    ...same(2, ['D4:6', 'E4:2 F#4:2 G4:2']).flat(), 'D4:6', 'C4:6', 'F4:6', 'Eb4:6', 'D4:12'] },
-  { pan: -0.12, gain: 0.7, bars: [...same(8, ''), 'D4:6', 'E4:6', 'F4:2 Eb4:2 D4:2', 'G4:1 F4:1 Eb4:2 D4:2', 'D4:2 Eb4:1 Eb4:1 D4:1 C4:1', 'D4:2 D4:1 D4:1 D4:2',
-    'Eb4:2 Eb4:1 Eb4:1 F4:1 Eb4:1', 'D4:2 D4:1 D4:1 D4:2', ...same(4, LOW), ...same(4, 'G3:6'), LOW, 'G3:6'] },
-  { pan: 0.12, gain: 0.8, bars: [...same(8, ''), ...same(4, 'G3:2 G3:1 G3:1 G3:2'), ...same(4, LOW), 'D3:6', 'D3:6', 'D3:6', 'D3:4 Eb3:2', 'F3:6', 'Eb3:6', 'D3:6', 'C3:6', 'G2:12'] },
-];
+const DECK = {      // the first line of the tune in three voices; it comes back at the end with another close
+  high: ['A4:3 G4:1 F#4:2 E4:2', 'D4:2 E4:2 F#4:2 D4:2'], mid: ['F#4:3 E4:1 D4:2 C#4:2', 'A3:2 C#4:2 D4:2 A3:2'], low: ['D3:4 B2:2 A2:2', 'D3:2 A2:2 D3:4'],
+};
+const SONGS = {
+  // By Mykola Leontovych (1877–1921) on a folk melody; this is his four-part setting, shortened.
+  shchedryk: { eighths: 6, bar: 1.1, bars: 24, tail: 2, each: 2, join: 4, beats: [0, 1 / 3, 1 / 2, 2 / 3, 1], voices: [
+    { pan: -0.35, gain: 1, lead: true, bars: [...same(8, RIFF), ...same(4, 'D5:2 C5:1 D5:1 Bb4:2'), 'G5:2 G5:1 G5:1 F5:1 Eb5:1', 'D5:2 D5:1 D5:1 C5:1 Bb4:1',
+      'C5:2 C5:1 C5:1 D5:1 C5:1', 'G4:2 G4:1 G4:1 G4:2', ...same(2, ['D4:1 E4:1 F#4:1 G4:1 A4:1 Bb4:1', 'C5:1 D5:1 C5:2 Bb4:2']).flat(), ...same(4, RIFF), 'G4:12'] },
+    { pan: 0.35, gain: 0.75, bars: [...same(4, ''), 'G4:6', 'F4:6', 'Eb4:6', 'D4:6', ...same(4, RIFF), ...same(4, 'G4:2 G4:1 G4:1 G4:2'),
+      ...same(2, ['D4:6', 'E4:2 F#4:2 G4:2']).flat(), 'D4:6', 'C4:6', 'F4:6', 'Eb4:6', 'D4:12'] },
+    { pan: -0.12, gain: 0.7, bars: [...same(8, ''), 'D4:6', 'E4:6', 'F4:2 Eb4:2 D4:2', 'G4:1 F4:1 Eb4:2 D4:2', 'D4:2 Eb4:1 Eb4:1 D4:1 C4:1', 'D4:2 D4:1 D4:1 D4:2',
+      'Eb4:2 Eb4:1 Eb4:1 F4:1 Eb4:1', 'D4:2 D4:1 D4:1 D4:2', ...same(4, LOW), ...same(4, 'G3:6'), LOW, 'G3:6'] },
+    { pan: 0.12, gain: 0.8, bars: [...same(8, ''), ...same(4, 'G3:2 G3:1 G3:1 G3:2'), ...same(4, LOW), 'D3:6', 'D3:6', 'D3:6', 'D3:4 Eb3:2', 'F3:6', 'Eb3:6', 'D3:6', 'C3:6', 'G2:12'] },
+  ] },
+  // «Добрий вечір тобі, пане господарю»: a Ukrainian folk carol. The lower voices are written for this game.
+  dobryi: { eighths: 8, bar: 2.4, bars: 12, tail: 0.6, each: 1, join: 2, beats: [0, 1 / 4, 1 / 2, 3 / 4, 1], voices: [
+    { pan: -0.35, gain: 1, lead: true, bars: same(2, ['F#4:1 F#4:1 E4:1 E4:1 A4:1 G#4:0.5 F#4:0.5 E4:2', ...same(2, ['B4:1 C#5:1 D5:1 D5:1 C#5:1 B4:1 A4:1 G#4:1', 'A4:2 B4:2 C#5:4']).flat(), 'B4:1 A4:1 G#4:2 A4:4']).flat() },
+    { pan: 0.35, gain: 0.7, bars: same(2, ['C#4:2 B3:2 C#4:2 B3:2', ...same(2, ['G#4:1 A4:1 B4:1 B4:1 A4:1 G#4:1 F#4:1 F4:1', 'F#4:2 G#4:2 A4:4']).flat(), 'G#4:1 F#4:1 F4:2 F#4:4']).flat().map((bar, i) => i < 2 ? '' : bar) },
+    { pan: -0.12, gain: 0.55, bars: same(2, ['A3:2 G#3:2 A3:2 G#3:2', ...same(2, ['E4:4 E4:2 C#4:2', 'C#4:2 E4:2 E4:4']).flat(), 'E4:1 C#4:1 C#4:2 C#4:4']).flat().map((bar, i) => i < 2 ? '' : bar) },
+    { pan: 0.12, gain: 0.8, bars: same(2, ['F#3:2 E3:2 A2:2 E3:2', ...same(2, ['E3:2 B2:1 E3:1 A2:1 E3:1 F#3:1 C#3:1', 'F#3:2 E3:2 A2:4']).flat(), 'E3:1 F#3:1 C#3:2 F#3:4']).flat().map((bar, i) => i < 2 ? '' : bar) },
+  ] },
+  // «Deck the Halls»: a traditional Welsh tune, first printed in 1794. The lower voices are written for this game.
+  deck: { eighths: 8, bar: 1.7, bars: 16, tail: 0.6, each: 2, join: 0, beats: [0, 1 / 4, 1 / 2, 3 / 4, 1], voices: [
+    { pan: -0.35, gain: 1, lead: true, bars: [...same(2, [...DECK.high, 'E4:1 F#4:1 G4:1 E4:1 F#4:3 E4:1', 'D4:2 C#4:2 D4:4']).flat(),
+      'E4:3 F#4:1 G4:2 E4:2', 'F#4:3 G4:1 A4:2 E4:2', 'F#4:1 G4:1 A4:2 B4:1 C#5:1 D5:2', 'C#5:2 B4:2 A4:4', ...DECK.high, 'B4:1 B4:1 B4:1 B4:1 A4:3 G4:1', 'F#4:2 E4:2 D4:4'] },
+    { pan: 0.35, gain: 0.7, bars: [...same(2, [...DECK.mid, 'C#4:1 D4:1 E4:1 C#4:1 D4:3 C#4:1', 'A3:2 G3:2 F#3:4']).flat(),
+      'C#4:3 D4:1 E4:2 C#4:2', 'D4:3 E4:1 F#4:2 C#4:2', 'D4:1 E4:1 F#4:2 G4:1 A4:1 B4:2', 'A4:2 G#4:2 E4:4', ...DECK.mid, 'G4:4 F#4:3 E4:1', 'D4:2 C#4:2 A3:4'] },
+    { pan: 0.1, gain: 0.85, bars: [...same(2, [...DECK.low, 'A2:4 D3:3 A2:1', 'A2:4 D3:4']).flat(),
+      'A2:4 A2:4', 'D3:4 D3:2 A2:2', 'D3:4 G3:1 A3:1 B3:2', 'E3:4 A2:4', ...DECK.low, 'G2:4 D3:3 A2:1', 'A2:4 D3:4'] },
+  ] },
+};
 const pitch = name => { const [, n, s, o] = name.match(/^(.)([b#]?)(.)$/); return 440 * 2 ** (('C D EF G A B'.indexOf(n) + (s === '#') - (s === 'b') - 9) / 12 + (o - 4)); };
-const NOTES = VOICES.flatMap(v => v.bars.flatMap((bar, i) => {
-  let at = i * BAR;
-  return bar.split(' ').filter(Boolean).map(n => { const [name, long] = n.split(':'), len = long * BAR / 6, note = { v, at, len, hz: pitch(name) }; at += len; return note; });
+for (const tune of Object.values(SONGS)) tune.notes = tune.voices.flatMap(v => v.bars.flatMap((bar, i) => {
+  let at = i * tune.bar;
+  return bar.split(' ').filter(Boolean).map(n => { const [name, long] = n.split(':'), len = long * tune.bar / tune.eighths, note = { v, at, len, hz: pitch(name) }; at += len; return note; });
 })).sort((a, b) => a.at - b.at);
 let ear = null, song = null;               // the audio output, and the performance going on
 const unlock = () => {                     // browsers allow sound only after a tap or a click
@@ -468,12 +604,12 @@ const voice = (ctx, out, n, at) => {       // a soft «oo» with a little bell o
     o.connect(low); o.start(at); o.stop(end + 0.4);
   }
   low.connect(warm).connect(gain).connect(pan).connect(out);
-  if (n.v !== VOICES[0]) return;
+  if (!n.v.lead) return;
   const bell = ctx.createOscillator(), ring = ctx.createGain();
   bell.frequency.value = n.hz * 2; ring.gain.setValueAtTime(0, at); ring.gain.linearRampToValueAtTime(0.035, at + 0.008); ring.gain.setTargetAtTime(0, at + 0.01, 0.18);
   bell.connect(ring).connect(pan); bell.start(at); bell.stop(at + 1.2);
 };
-const singNotes = t => {                    // t: seconds since the first note; plays whatever comes next
+const singNotes = ({ notes: NOTES }, t) => {   // t: seconds since the first note; plays whatever comes next
   if (!sound || ear?.state !== 'running') return hush();
   if (!song) { const out = ear.createGain(); out.gain.value = 0.8; out.connect(ear.destination); song = { out, next: 0, zero: ear.currentTime - t }; }
   if (Math.abs(ear.currentTime - t - song.zero) > 0.12) song.zero = ear.currentTime - t;   // the picture was held up
@@ -571,11 +707,13 @@ const socialize = dt => {
   if (men.length < 2) lull = Math.max(lull, 15);
   else if (!carol && !held && !project && !scare) lull -= dt;
   const due = !carol && !scare && lull < 0 && !held && men.length > 1;   // everybody finishes what they are doing first
-  if (due && !project && !remarks.length && men.every(c => !c[0].act && !c[0].trip && !c[0].work && c[0].ground) && ![...pairs.values()].some(p => p.on)) carol = startCarol(men);
+  if (due && !project && !remarks.length && !pitching && !shots.length && men.every(c => !c[0].act && !c[0].trip && !c[0].work && c[0].ground) && ![...pairs.values()].some(p => p.on)) carol = startCarol(men);
   if (carol) perform(dt, men);
 
+  pitchSnow(dt, men, !due && !talking() && !remarks.length && !byes.length);
+
   // Only one conversation at a time, or nobody could follow. A silent hug may go on beside it, and whoever waited longest is next.
-  const aside = remarks.length > 0 || byes.some(b => b.say);       // somebody calls out about something that just happened
+  const aside = remarks.length > 0 || byes.some(b => b.say) || !!pitching || shots.length > 0;       // somebody calls out about something that just happened
   if (!talking()) breath -= dt;
   const standing = men.filter(c => !c[0].trip && !c[0].work);   // somebody leaping past or busy does not come between a pair
   for (const talk of [true, false]) for (let i = 1; i < standing.length; i++) {  // running acts first, then new ones
@@ -583,18 +721,20 @@ const socialize = dt => {
     if (gap > NEAR || Math.abs(pair[0][0].spot.y - pair[1][0].spot.y) > 80) continue;
     seen.add(key);
     let p = pairs.get(key);
-    if (!p) pairs.set(key, p = { wait: 1, turn: 0, on: null });
+    const pals = pair.map(c => c.at(-1).id).sort().join();   // no second greeting soon after the first
+    if (!p) pairs.set(key, p = { wait: 1, turn: time - (met.get(pals) ?? -999) < 150 ? 2 : 0, on: null });
     if (!!p.on !== talk) continue;
     if (p.on && pair.some(c => c[0].act)) { p.on = null; p.wait = 2.5; continue; }   // a goodbye interrupts
     if (!p.on) {
       p.wait -= dt;
-      if (p.wait > 0 || due || pair.some(c => c[0].act || !c[0].ground)) continue;
+      if (p.wait > 0 || due || pair.some(c => c[0].act || !c[0].ground || c[0] === pitching?.target || shots.some(s => s.target === c[0]))) continue;
       const heads = pair.map(c => c[c.length - 1]), first = Math.random() < 0.5 ? 0 : 1;
       // greet first, then cuddles between conversations
       const turn = p.turn, close = turn % 3 === 1 ? cuddle(pair, gap) : null;
       if (running().length > 1 || [...pairs.values()].some(o => !o.on && o.wait < p.wait)) continue;
       if (close !== 'hug' && (talking() || aside || breath > 0)) continue;
       p.turn++;
+      if (!turn) met.set(pals, time);
       const chat = turn && !close ? newChat(pair) : null;
       p.on = { t: 0, close, chat, ...chat, first, puffed: false, len: { hug: 3.4, lift: 5.6 }[close] ?? chat?.len ?? 3.6, parts: [],
         small: tall(pair[0]) < tall(pair[1]) ? 0 : 1, homes: pair.map(c => c[0].spot), roots: pair.map(c => c[0]) };
@@ -606,7 +746,7 @@ const socialize = dt => {
     pair.forEach((c, me) => {
       if (on.chat) {
         const act = c[0].act = chatAct(on, me, pair[1 - me][0]);
-        for (const b of c) if (b.on) b.lean = act.dir * b.r * 0.08 * act.e;
+        for (const b of c) if (b.on) b.lean = act.kind === 'laugh' ? shake(b) * act.e : act.dir * b.r * 0.08 * act.e;
         if (act.say && act.say !== on.last) { on.last = act.say; if (!calm && act.say.endsWith('!')) c[0].hop = 1; }
         return;
       }
@@ -632,6 +772,10 @@ const socialize = dt => {
       const [a, b] = pair.map(c => c[c.length - 1]);
       for (let n = 0; n < 5; n++) hearts.push({ x: (a.x + b.x) / 2 + rnd(-16, 16), y: Math.min(a.y, b.y) - a.r * 0.6, s: rnd(4, 7), p: rnd(0, TAU), t: -n * 0.22 });
     }
+    if (on.t > on.len && on.ha && !aside && Math.random() < 0.3) {   // somebody was listening
+      const mid = (pair[0][0].x + pair[1][0].x) / 2, near = c => Math.abs(c[0].x - mid), third = men.filter(c => !pair.includes(c) && !c[0].act && near(c) < Math.max(300, W * 0.3)).sort((a, b) => near(a) - near(b))[0];
+      if (third) remark(third[0], pick(T.chime), 0.2, 'laugh');
+    }
     if (on.t > on.len) { if (on.close !== 'hug') breath = rnd(1.8, 3.5); p.on = null; p.wait = rnd(2.5, 6); }
   }
   for (const b of byes) if (b.lifting && b.man.act) Object.assign(b.man.act, { say: b.say, sayE: b.e, look: b.e > 0 ? b.o : null });
@@ -643,11 +787,11 @@ const socialize = dt => {
     if (held.kid && chain(held).at(-1).look) remark(held, pick(T.lifted));
   }
   const idle = men.filter(c => !c[0].act && !c[0].work && c[0].ground);
-  if (!due && !carol && !scare && !project && (mutter -= dt) < 0 && !talking() && !aside) { mutter = rnd(11, 20); if (idle.length) { const b = pick(idle)[0]; remark(b, phrase(b, 'solo')); } }
-  if (!calm && !held && !due && !carol && !scare && (wander -= dt) < 0) wander = travel(men) ? rnd(12, 22) : 2;
+  if (!due && !carol && !scare && !project && (mutter -= dt) < 0 && !talking() && !aside) { mutter = rnd(11, 20); if (idle.length) { const b = pick(idle)[0], how = pick(Object.keys(T.doing)); if (Math.random() < 0.4) remark(b, pick(T.doing[how]), 0, how); else remark(b, phrase(b, 'solo')); } }
+  if (!calm && !held && !due && !carol && !scare && !pitching && !shots.length && (wander -= dt) < 0) wander = travel(men) ? rnd(12, 22) : 2;
   if (!project) {
     if (men.length !== 1) alone = rnd(...LONELY);
-    else if (!held && (alone -= dt) < 0 && idle.length) {
+    else if (!held && !pitching && !shots.length && (alone -= dt) < 0 && idle.length) {
       if (project = plan(men[0])) remark(men[0][0], pick(T.bored));
       else { if (!calm) travel(men); alone = 6; }    // no room here, try another place
     }
@@ -657,7 +801,11 @@ const socialize = dt => {
     const root = chain(r.head)[0], sayE = smooth(Math.min(r.t, r.len - r.t) / 0.25);
     if (r.t < 0 || !r.head.look || root.act?.say) continue;
     if (root.act) Object.assign(root.act, { say: r.say, sayE });
-    else root.act = { kind: 'talk', t: r.t, dir: r.head.seed % 2 < 1 ? -1 : 1, e: sayE, sayE, say: r.say };
+    else {
+      const dir = r.head.seed % 2 < 1 ? -1 : 1, act = root.act = { kind: r.how, t: r.t, dir, e: sayE, sayE, say: r.say };
+      if (r.how === 'flake') act.look = { x: r.head.x + dir * 60, y: r.head.y - 40 + Math.min(1, r.t / 1.2) * 45 };   // follows it down
+      if (r.how === 'laugh') for (const b of chain(root)) if (b.on) b.lean = shake(b) * sayE;
+    }
   }
   for (const key of pairs.keys()) if (!seen.has(key)) pairs.delete(key);
   for (const k of hearts) { k.t += dt; if (k.t > 0) k.y -= 34 * dt; }
@@ -770,6 +918,7 @@ const collide = () => {
         else {              // snowmen only wobble, and complain
           if (b.on) { b.vx += a.vx * 0.5; b.vy += a.vy * 0.2; }
           remark(b, phrase(b, 'hits'));
+          if (!grudge && time - lastGlass > 20 && Math.random() < 1 / 3 && chain(b).at(-1).look) grudge = { man: chain(b)[0], t: 0 };
         }
         break;
       }
@@ -944,6 +1093,20 @@ const drawArms = (c, layer) => {
         else if (act.role === 'up') { const a = -1.15 + s * sway / r * 2; tx = sx + s * Math.cos(a) * r; ty = sy + Math.sin(a) * r; }
         else if (s === act.dir) { tx = sx + s * r * 1.1; ty = sy - r * 0.05 + sway; bow = 0; }
         else { tx = sx + s * r * 0.55; ty = sy - r * 0.75; }
+      } else if (act.kind === 'throw') {
+        if (s === act.dir) { own = 'front'; tx = sx + s * act.arm[0] * r; ty = sy + act.arm[1] * r; }
+        else { tx = sx + s * r * 0.85; ty = sy - r * 0.2; }
+      } else if (act.kind === 'laugh') {   // both hands on the belly
+        own = 'front'; tx = body.x + s * r * 0.4; ty = body.y + r * 0.3 + (calm ? 0 : Math.sin(time * 15) * r * 0.05); bow = 0.35;
+      } else if (act.kind === 'groan') {   // a hand over the eyes
+        if (s === act.dir) { own = 'front'; tx = head.x + s * head.r * 0.12; ty = head.y - head.r * 0.1; bow = 0.3; }
+      } else if (act.kind === 'nose') {
+        if (s === act.dir) { own = 'front'; tx = head.x + s * head.r * 0.42; ty = head.y + head.r * 0.2 + (calm ? 0 : Math.sin(act.t * 9) * head.r * 0.05); bow = 0.3; }
+      } else if (act.kind === 'yawn') {
+        if (s === act.dir) { own = 'front'; tx = head.x + s * head.r * 0.5; ty = head.y + head.r * 0.55; bow = 0.3; }
+        else { tx = sx + s * r * 0.55; ty = sy - r * 0.8; }
+      } else if (act.kind === 'flake') {   // an open hand for a snowflake
+        if (s === act.dir) { tx = sx + s * r * 0.95; ty = sy - r * 0.35; }
       } else if (act.kind === 'listen') {  // arms at rest
       } else if (s === (act.kind === 'bye' ? act.dir : -act.dir)) {
         if (act.kind === 'tip') { tx = head.x + s * head.r * 0.78; ty = head.y - head.r * (0.62 + 0.4 * act.e); }
@@ -954,7 +1117,7 @@ const drawArms = (c, layer) => {
       if (own === 'front') sx += s * r * 0.18 * (1 - act.e);   // comes round the edge of the body, without a jump
       hx += (tx - hx) * act.e; hy += (ty - hy) * act.e;
     }
-    if (act?.kind === 'sing' && s === act.side) act.hand = { x: hx, y: hy, r };
+    if (act && s === (act.kind === 'sing' ? act.side : act.dir)) act.hand = { x: hx, y: hy, r };
     if (own === layer) drawLimb(sx, sy, hx, hy, r, head.look, bow);
   }
 };
@@ -1009,7 +1172,7 @@ const drawFace = (b, look, act) => {
     for (const s of [-1, 1]) { const p = at(s * 0.54, 0.2); oval(p.x, p.y, r * 0.15 * p.k, r * 0.1); }
   }
   const scared = act?.kind === 'scared' ? act.e : 0, wide = 1 + 0.35 * scared;   // big eyes
-  const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : 1;
+  const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look) || (['laugh', 'yawn', 'groan'].includes(act?.kind) && act.e > 0.5), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : 1;
   for (const s of [-1, 1]) {
     const p = at(s * 0.31, -0.16);
     if (shut) {             // eyes closed, smiling
@@ -1030,17 +1193,19 @@ const drawFace = (b, look, act) => {
   }
   if (look.eyes === 3) { const p = at(-0.09, -0.18), q = at(0.09, -0.18); line(dark, Math.max(1, r * 0.055), [p.x, p.y], [q.x, q.y]); }
 
-  if ((act?.kind === 'bye' && act.e > 0.3) || act?.kind === 'fall' || scared > 0.3 || (act?.kind === 'sing' && act.open) || (act?.say && act.kind !== 'sing' && !calm && (act.sayE ?? act.e) > 0.6 && Math.sin(time * 17) > 0)) {   // startled or speaking
+  if (act?.kind === 'yawn' && act.e > 0.3) {
+    const m = at(0, 0.48), k = act.e; g.fillStyle = '#4a2529'; oval(m.x, m.y, r * 0.15 * m.k, r * (0.1 + 0.13 * k));
+  } else if ((act?.kind === 'bye' && act.e > 0.3) || act?.kind === 'fall' || scared > 0.3 || (act?.kind === 'sing' && act.open) || (act?.say && act.kind !== 'sing' && act.kind !== 'laugh' && !calm && (act.sayE ?? act.e) > 0.6 && Math.sin(time * 17) > 0)) {   // startled or speaking
     const m = at(0, 0.47); g.fillStyle = '#4a2529'; oval(m.x, m.y, r * 0.1 * m.k, r * 0.13);
+  } else if (look.mouth === 2 || (act?.kind === 'laugh' && act.e > 0.3)) { // laughing
+    trace([[-0.27, 0.36], [0, 0.4], [0.27, 0.36], [0.2, 0.53], [0.09, 0.61], [-0.09, 0.61], [-0.2, 0.53]].map(([u, v]) => at(u, v)));
+    g.closePath(); g.fillStyle = '#7a2f35'; g.strokeStyle = '#7a2f35'; g.lineWidth = r * 0.05; g.lineJoin = 'round'; g.fill(); g.stroke();
   } else if (look.mouth === 0) {   // row of coal
     g.fillStyle = coal;
     for (let i = -2; i <= 2; i++) { const p = at(i * 0.15, 0.5 - i * i * 0.035); oval(p.x, p.y, r * 0.045 * Math.sqrt(p.k), r * 0.045); }
   } else if (look.mouth === 1) { // drawn smile
     trace([-3, -2, -1, 0, 1, 2, 3].map(i => at(i * 0.1, 0.5 - i * i * 0.016)));
     g.strokeStyle = coal; g.lineWidth = Math.max(1.3, r * 0.06); g.lineCap = g.lineJoin = 'round'; g.stroke();
-  } else if (look.mouth === 2) { // laughing
-    trace([[-0.27, 0.36], [0, 0.4], [0.27, 0.36], [0.2, 0.53], [0.09, 0.61], [-0.09, 0.61], [-0.2, 0.53]].map(([u, v]) => at(u, v)));
-    g.closePath(); g.fillStyle = '#7a2f35'; g.strokeStyle = '#7a2f35'; g.lineWidth = r * 0.05; g.lineJoin = 'round'; g.fill(); g.stroke();
   } else {                  // moustache
     const m = at(0, 0.52); g.fillStyle = coal; oval(m.x, m.y, r * 0.1 * m.k, r * 0.035);
     g.fillStyle = '#6b4a35';
@@ -1257,6 +1422,24 @@ const drawSpeech = c => {
   g.globalAlpha = 1;
 };
 
+const drawFlake = (x, y, shown) => {       // a big one, worth catching
+  g.save(); g.globalAlpha = shown; g.translate(x, y); g.rotate(calm ? 0 : time);
+  for (let i = 0; i < 3; i++) { g.rotate(Math.PI / 3); line('#f4f6fa', 1.5, [-6, 0], [6, 0]); for (const s of [-1, 1]) line('#f4f6fa', 1.1, [s * 5.4, -2], [s * 3.4, 0], [s * 5.4, 2]); }
+  g.restore();
+};
+const drawSplat = ({ x, y, r, t, edge, drops, drips }) => {   // snow on the inside of the screen: sticks, slides, melts
+  const slide = calm ? 0 : smooth((t - 0.4) / 2.2) * r * 0.45, k = r * (calm ? 1 : 0.6 + 0.4 * smooth(t / 0.12)), melt = calm ? 0.3 : smooth(t / 2);
+  g.save(); g.globalAlpha = (calm ? smooth(t / 0.4) : 1) * smooth((2.6 - t) / 1); g.translate(x, y + slide);
+  g.fillStyle = '#e6ebf2'; for (const [a, b, q] of drops) oval(a * k, b * k - slide * 0.6, q * k);
+  const mid = ([a, b], [c, d]) => [(a + c) / 2 * k, (b + d) / 2 * k];
+  g.beginPath(); g.moveTo(...mid(edge.at(-1), edge[0]));
+  edge.forEach((p, i) => g.quadraticCurveTo(p[0] * k * 1.15, p[1] * k * 1.15, ...mid(p, edge[(i + 1) % edge.length]))); g.closePath();
+  for (const [a, long, w] of drips) { g.roundRect((a - w) * k, 0, w * 2 * k, k * (0.6 + melt * long), w * k); g.moveTo((a + w * 1.5) * k, k * (0.55 + melt * long)); g.ellipse(a * k, k * (0.55 + melt * long), w * 1.5 * k, w * 1.7 * k, 0, 0, TAU); }
+  g.fillStyle = '#dfe5ee'; g.fill(); g.clip();
+  g.fillStyle = '#f5f6f7'; oval(-k * 0.05, -k * 0.07, k * 0.6, k * 0.56);
+  g.fillStyle = grain; g.fillRect(-r * 1.4, -r * 1.4, r * 2.8, r * 3.4);
+  g.restore();
+};
 const drawFlakes = () => {
   g.fillStyle = '#e4e5e4';
   for (const k of flakes) {
@@ -1274,8 +1457,11 @@ const draw = () => {
   if (held) roots.push(held);
   for (const b of roots) if (b.act?.kind === 'hug' || b.act?.big) drawArms(chain(b), 'under');
   for (const b of roots) drawStack(chain(b));
-  for (const b of roots) if (['hug', 'clap', 'work', 'scared'].includes(b.act?.kind) || b.act?.big) drawArms(chain(b), 'front');
-  if (carol) for (const s of carol.singers) if (s.root.act?.hand) drawCarolStar(s.root.act);
+  for (const b of roots) if (['hug', 'clap', 'work', 'scared', 'throw', 'laugh', 'groan', 'nose', 'yawn'].includes(b.act?.kind) || b.act?.big) drawArms(chain(b), 'front');
+  if (carol) for (const s of carol.singers) if (s.root.act?.kind === 'sing' && s.root.act.hand) drawCarolStar(s.root.act);
+  for (const { act } of roots) if (act?.hand && act.kind === 'throw' && act.ball) drawBall({ ...act.hand, r: act.ball, a: 0, seed: 3 });
+    else if (act?.hand && act.kind === 'flake') drawFlake(act.hand.x + act.dir * 4, act.hand.y - 7 - (calm ? 0 : Math.max(0, 1 - act.t / 1.2) * 60), act.e);
+  for (const s of shots) if (!s.glass) drawBall(s);
   g.fillStyle = '#e8606a';
   for (const k of hearts) if (k.t > 0) { g.globalAlpha = clamp((1.8 - k.t) * 1.5, 0, 1); drawHeart(k.x + Math.sin(k.p + k.t * 3) * 6, k.y, k.s); }
   g.globalAlpha = 1;
@@ -1289,6 +1475,8 @@ const draw = () => {
   g.fillStyle = '#f2f1ed';
   for (const p of bits) { g.globalAlpha = clamp(p.t * 2.5, 0, 1); oval(p.x, p.y, p.r); }
   g.globalAlpha = 1;
+  for (const s of shots) if (s.glass) drawBall(s);
+  for (const s of splats) drawSplat(s);
 };
 
 // The village, its sky and the moon come from a painting by Olya Haydamaka, see art/.
@@ -1327,7 +1515,7 @@ const layout = () => {
   W = s.width; H = s.height; L = r.left; R = r.right; top = r.top;
   h = new Float32Array(Math.max(2, Math.floor((R - L) / CELL)));
   if (old.length) {
-    abandon();
+    abandon(); quit(); splats = [];
     for (let i = 0; i < h.length; i++) h[i] = old[Math.floor(i / h.length * old.length)];
     pairs.clear();
     for (const b of balls) { b.x = L + ((b.carry?.home.x ?? b.trip?.to ?? b.x) - oldL) / oldSpan * (R - L); b.r = Math.min(b.r, maxR()); b.carry = b.trip = null; }
@@ -1343,7 +1531,7 @@ const settle = () => {      // put every stack straight onto the snow
 };
 const save = () => ({
   v: 3, last: [lastLook, lastHat],
-  h: Array.from(h, v => Math.round(v * 10) / 10), fall, lang, sound,
+  h: Array.from(h, v => Math.round(v * 10) / 10), fall, lang, sound, turn,
   b: balls.map(b => [((b.carry?.home.x ?? b.trip?.to ?? b.x) - L) / (R - L), b.r, b.hat, b.seed, balls.indexOf(b.on), b.look]),
 });
 const load = d => {
@@ -1358,6 +1546,7 @@ const load = d => {
   });
   [lastLook, lastHat] = d.last ?? [null, null];
   if (d.v > 2 && FALL[d.fall]) fall = d.fall;   // older saves only remember the old default
+  turn = d.turn | 0;
   settle();
   return true;
 };
@@ -1391,6 +1580,7 @@ const speak = to => {        // switch the whole page to another language
   $('fall').setAttribute('aria-label', T.ui.snowfall);
   for (const id of ['sound', 'share', 'clear']) { $(id).setAttribute('aria-label', T.ui[id]); $(id).title = T.ui[id]; }
   untell();
+  quit(); met.clear();
   stopCarol(); scare = null; remarks = []; recent = []; byes = []; pairs.clear();   // nobody finishes a sentence in the old language
 };
 

@@ -14,9 +14,9 @@
 - **Кинути сніжку** — розігнай і відпусти: вона розіб’ється.
 - **Розсипати кулю** — клацни правою кнопкою миші.
 
-Усі сніговики різні. Вони стежать за мишкою чи пальцем, а коли ті завмирають, дивляться одне на одного, вітаються, обіймаються, жартують, стрибають у гості, плещуть у долоні й прощаються з тими, хто впав. А якщо сніговик лишається сам, то за хвилину-другу нудьгує і ліпить собі друга.
+Усі сніговики різні. Вони стежать за мишкою чи пальцем, а коли ті завмирають, дивляться одне на одного, вітаються, обіймаються, жартують, стрибають у гості, регочуть, плещуть у долоні, кидаються сніжками й прощаються з тими, хто впав. Влуч у сніговика — і він, буває, кине сніжку просто в екран. А якщо сніговик лишається сам, то за хвилину-другу нудьгує і ліпить собі друга.
 
-Якщо пів хвилини-хвилину нічого не чіпати, хтось гукне: «Нумо щедрувати!» Сніговики зійдуться докупи, візьмуть із неба зірки, вдягнуть хустки чи кучму й заспівають «Щедрика». Коли їх багато, частина слухає, а потім плескає й дякує. Звук вмикається після першого клацання чи дотику, а вимкнути його можна кнопкою з гучномовцем.
+Якщо пів хвилини-хвилину нічого не чіпати, хтось гукне: «Нумо щедрувати!» Сніговики зійдуться докупи, візьмуть із неба зірки, вдягнуть хустки чи кучму й заспівають «Щедрика», а наступного разу — «Добрий вечір тобі, пане господарю». Коли їх багато, частина слухає, а потім плескає й дякує. Звук вмикається після першого клацання чи дотику, а вимкнути його можна кнопкою з гучномовцем.
 
 Приблизно кожен четвертий сніговик — із Закарпаття й говорить по-тамтешньому.
 
@@ -38,6 +38,8 @@
 
 Музика — «Щедрик» Миколи Леонтовича (1877–1921) на народну мелодію, вона є суспільним надбанням. Тут звучить скорочений чотириголосий хор: його співає сам браузер, без запису. Слова сніговики вигадали свої.
 
+«Добрий вечір тобі, пане господарю» — народна колядка. Мелодія — за [нотами у Вікісховищі](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%B1%D1%80%D0%B8%D0%B9_%D0%B2%D0%B5%D1%87%D1%96%D1%80_%D1%82%D0%BE%D0%B1%D1%96,_%D0%BF%D0%B0%D0%BD%D0%B5_%D0%B3%D0%BE%D1%81%D0%BF%D0%BE%D0%B4%D0%B0%D1%80%D1%8E.GIF) (CC0), слова народні, нижні голоси написано для гри.
+
 Це неофіційний проєкт. Він не пов’язаний з Anthropic і не схвалений нею. Claude та Anthropic є торговельними марками Anthropic, PBC.
 
 ## Ліцензія
@@ -58,9 +60,9 @@ What do you think snowmen do when nobody is watching? A cozy snow game for kids 
 - **Throw a snowball**: fling it and let go, and it bursts.
 - **Crumble a ball**: right-click it.
 
-Every snowman is different. They watch the mouse or your finger, look at each other when it stops, greet, hug, joke, hop over for a visit, clap, and say goodbye to anyone who falls off. A snowman left alone gets bored after a minute or so and rolls itself a friend.
+Every snowman is different. They watch the mouse or your finger, look at each other when it stops, greet, hug, joke, laugh, hop over for a visit, throw snowballs, clap, and say goodbye to anyone who falls off. A snowman left alone gets bored after a minute or so and rolls itself a friend. Hit one with a snowball, and now and then it throws one back, right into your screen.
 
-Leave them be for half a minute to a minute, and one will call the others to sing. They come together, take stars from the sky, put on flowered shawls (khustky) or a lambskin hat (kuchma), and sing Shchedryk, the Ukrainian song known in English as Carol of the Bells. In a big group some of them listen, then clap and say thanks. Sound starts after your first click or tap, and the speaker button turns it off.
+Leave them be for half a minute to a minute, and one will call the others to sing. They come together, take stars from the sky, put on flowered shawls (khustky) or a lambskin hat (kuchma), and sing Shchedryk, the Ukrainian song known in English as Carol of the Bells. Next time it is Deck the Halls, or in Ukrainian the carol Dobryi vechir tobi. In a big group some of them listen, then clap and say thanks. Sound starts after your first click or tap, and the speaker button turns it off.
 
 In Ukrainian, about one snowman in four comes from Zakarpattia and speaks its dialect.
 
@@ -94,6 +96,8 @@ The idea comes from the snow game on [claude.ai](https://claude.ai/), and all cr
 The village, the sky and the moon come from a painting by [Olya Haydamaka](https://haydamaka.com/). Her paintings also inspired the winter clothes and the carolers' star.
 
 The music is Shchedryk by Mykola Leontovych (1877–1921), based on a folk melody and in the public domain. The browser sings a shortened version of his four-part setting; there is no recording. The words are the snowmen's own, and the copyrighted English lyrics of Carol of the Bells are not used.
+
+The other two songs are traditional. Dobryi vechir tobi is a Ukrainian folk carol with its folk words, after [this score on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%B1%D1%80%D0%B8%D0%B9_%D0%B2%D0%B5%D1%87%D1%96%D1%80_%D1%82%D0%BE%D0%B1%D1%96,_%D0%BF%D0%B0%D0%BD%D0%B5_%D0%B3%D0%BE%D1%81%D0%BF%D0%BE%D0%B4%D0%B0%D1%80%D1%8E.GIF) (CC0). Deck the Halls is a Welsh tune first printed in 1794, sung here with mostly new words. The lower voices of both were written for this game.
 
 This is an unofficial project, not affiliated with or endorsed by Anthropic. Claude and Anthropic are trademarks of Anthropic, PBC.
 
