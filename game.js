@@ -1378,7 +1378,8 @@ const speak = to => {        // switch the whole page to another language
   T.ui.credit.split(/\{\w+\}/).forEach((text, i) => $('credit-' + i).textContent = text);
   cv.setAttribute('aria-label', T.ui.scene);
   $('lang-' + lang).checked = true;
-  for (const id of ['sound', 'share']) { $(id).setAttribute('aria-label', T.ui[id]); $(id).title = T.ui[id]; }
+  $('fall').setAttribute('aria-label', T.ui.snowfall);
+  for (const id of ['sound', 'share', 'clear']) { $(id).setAttribute('aria-label', T.ui[id]); $(id).title = T.ui[id]; }
   untell();
   stopCarol(); scare = null; remarks = []; recent = []; byes = []; pairs.clear();   // nobody finishes a sentence in the old language
 };
@@ -1395,7 +1396,7 @@ const track = e => {
   mouse.x = e.clientX - s.left; mouse.y = e.clientY - s.top; mouse.seen = true; mouse.at = time;
   mouse.touch = e.pointerType !== 'mouse'; mouse.rest = Infinity;
 };
-const inControls = e => e.target.closest('button, fieldset, a');
+const inControls = e => e.target.closest('button, fieldset, select, a');
 const release = () => {
   if (!held) return;
   const b = held, p = candidate(b), click = press.far < 5 && performance.now() - press.t < 350;
@@ -1474,8 +1475,9 @@ $('share').addEventListener('click', async () => {     // phones have a share sh
 });
 for (const t of ['pointerup', 'click', 'keydown']) addEventListener(t, unlock);
 document.addEventListener('visibilitychange', () => { if (document.hidden) ear?.suspend?.()?.catch(() => {}); else if (ear) unlock(); });
-for (const r of document.querySelectorAll('[name=fall]')) r.addEventListener('change', () => {
-  fall = +r.value; store();
+const showFall = () => { $('fall-' + fall).checked = true; $('fall').value = fall; };
+for (const r of [$('fall'), ...document.querySelectorAll('[name=fall]')]) r.addEventListener('change', () => {   // phones have the list, the others the buttons
+  fall = +r.value; showFall(); store();
   const men = snowmen();
   if (men.length) remark(pick(men)[0], pick(T.weather[fall]));
 });
@@ -1502,7 +1504,7 @@ const start = d => {
   sound = saved?.sound !== false; $('sound').setAttribute('aria-pressed', sound);
   layout();
   if (!load(saved)) fresh();
-  $('fall-' + fall).checked = true;
+  showFall();
   snowfall(0);
   const ro = new ResizeObserver(layout); ro.observe(stage); ro.observe(card); ro.observe(document.querySelector('header'));   // the header grows when its font arrives
   addEventListener('pagehide', store);

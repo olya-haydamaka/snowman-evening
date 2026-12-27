@@ -58,7 +58,7 @@ fieldset label { position: relative; cursor: pointer; }
 fieldset input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 fieldset span { display: grid; place-items: center; height: 38px; padding: 0 13px; border-radius: 10px; font-size: 15px; color: var(--soft); }
 fieldset input:checked + span { background: var(--ink); color: #16223d; font-weight: 600; }
-fieldset input:focus-visible + span, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+fieldset input:focus-visible + span, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button { height: 46px; padding: 0 16px; border: 1px solid var(--line); border-radius: 13px; background: none; color: var(--ink); font: 500 15px var(--font); cursor: pointer; }
 @media (hover: hover) { button:hover { background: #2a3c63; } }
 #sound, #share { display: grid; place-items: center; width: 46px; padding: 0; }
@@ -71,15 +71,27 @@ button { height: 46px; padding: 0 16px; border: 1px solid var(--line); border-ra
 #told:empty { display: none; }
 #told::after { content: ""; position: absolute; top: calc(100% - 1px); right: var(--tail); border: solid transparent; border-width: 10px 9px 0; border-top-color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) { #told { animation: pop .28s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(.9); } } }
+#fall, #clear svg { display: none; }
+#clear path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #sound path + path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #sound[aria-pressed=true] .off, #sound[aria-pressed=false] .on { display: none; }
 #sound[aria-pressed=false] { color: var(--soft); }
-@media (max-width: 460px) { #card { padding-inline: 16px; } #tools { gap: 8px; } fieldset span { padding: 0 8px; } button { padding: 0 11px; } #sound { width: 42px; }
-  #info { padding-right: 52px; } #share { position: absolute; top: 22px; right: 16px; width: 42px; height: 42px; } }
+/* Phones: everything in one row, and the title close to the top, so that the snowmen have more room. */
+@media (max-width: 460px) {
+  header { top: calc(16px + env(safe-area-inset-top, 0px)); } h1 { margin-bottom: 4px; } header p { font-size: 20px; line-height: 1.2; }
+  #card { width: calc(100% - 24px); padding: 24px 14px 12px; gap: 8px; bottom: calc(52px + var(--below)); }
+  #info { flex: 1 0 100%; } #info p { font-size: 15px; text-align: center; }
+  #tools { flex: 1 0 100%; flex-wrap: nowrap; gap: 6px; }
+  #falls, #clear span, #lang label:has(:checked) { display: none; }
+  #fall { display: block; flex: 1 0 118px; height: 44px; padding: 0 21px 0 10px; border: 1px solid var(--line); border-radius: 13px; color: var(--ink); font: 500 16px var(--font); appearance: none; -webkit-appearance: none;
+    background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="%23bccae2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>') no-repeat right 6px center / 12px; }
+  #fall option { background: var(--card); }
+  #clear svg { display: block; } #lang { padding: 0; flex: 0 1 50px; } #lang label { flex: 1; } fieldset span { height: 42px; padding: 0; color: var(--ink); font-weight: 500; }
+  #sound, #share, #clear { display: grid; place-items: center; flex: 0 1 44px; width: 44px; min-width: 34px; height: 44px; padding: 0; }
+}
 @media (max-height: 520px) { header { top: 14px; left: max(24px, env(safe-area-inset-left, 0px)); text-align: left; } h1 { font-size: 30px; margin: 0 0 2px; } header p { margin: 0; font-size: 17px; } #info p { font-size: 14px; line-height: 1.35; }
   #card { padding: 18px 18px 10px; bottom: calc(34px + var(--below)); } #tools { flex-wrap: nowrap; gap: 6px; } #info { flex-basis: 120px; } fieldset span { padding: 0 7px; } button { padding: 0 10px; } #sound, #share { width: 40px; } #clear { width: min-content; line-height: 1.15; } }
-@media (max-width: 460px) and (max-height: 620px) { #info p { font-size: 15px; } header { top: 24px; } }
-@media (max-width: 350px) { #tools { gap: 6px; } fieldset span { padding: 0 6px; font-size: 14px; } #sound { width: 38px; } #clear { width: min-content; line-height: 1.15; } h1 { font-size: 34px; } header p { font-size: 18px; } #info p { font-size: 13px !important; } footer { font-size: 11.5px; } #card { bottom: calc(64px + var(--below)); } }
+@media (max-width: 350px) { #card { width: calc(100% - 16px); padding-inline: 10px; } #tools { gap: 5px; } #fall { flex-basis: 111px; padding: 0 17px 0 8px; background-position-x: calc(100% - 4px); } fieldset span { font-size: 14px; } h1 { font-size: 34px; } header p { font-size: 18px; } #info p { font-size: 14px; } footer { font-size: 11.5px; } :lang(en) #card { bottom: calc(66px + var(--below)); } }   /* the English credit takes three lines */
 </style>
 </head>
 <body>
@@ -94,14 +106,15 @@ button { height: 46px; padding: 0 16px; border: 1px solid var(--line); border-ra
       <p data-t="hint"></p>
     </div>
     <div id="tools">
-      <fieldset>
+      <select id="fall"><option value="0" data-t="light"></option><option value="1" data-t="steady"></option><option value="2" data-t="blizzard"></option></select>
+      <fieldset id="falls">
         <legend data-t="snowfall"></legend>
         <label><input type="radio" name="fall" id="fall-0" value="0"><span data-t="light"></span></label>
         <label><input type="radio" name="fall" id="fall-1" value="1"><span data-t="steady"></span></label>
         <label><input type="radio" name="fall" id="fall-2" value="2"><span data-t="blizzard"></span></label>
       </fieldset>
       <button id="sound" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5m0-5l-5 5"/></svg></button>
-      <button id="clear" type="button" data-t="clear"></button>
+      <button id="clear" type="button"><span data-t="clear"></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5.5 9.5A7.2 7.2 0 1 1 4.8 13M5 4.5v5h5"/></svg></button>
       <fieldset id="lang">
         <legend data-t="language"></legend>
         <label><input type="radio" name="lang" id="lang-uk" value="uk" aria-label="Українська"><span>УКР</span></label>
