@@ -26,6 +26,7 @@ const LULL = [30, 50];     // seconds nobody touches the game before the snowmen
 const ENCORE = [120, 200]; // and the pause before they sing again
 const MUSE = [70, 110];    // seconds before somebody recites a poem
 const REST = [110, 190];   // and the pause before the next one
+const SORROW = 1 / 6;        // how often it is the sad poem instead, at most once a day and never first
 const GAZE = 3;            // seconds the snowmen keep watching a pointer that does not move
 const HATS = 7;            // hat styles; the value HATS means bare-headed
 const EARMUFFS = 4;        // the one hat that can't be tipped
@@ -625,45 +626,91 @@ const hush = () => {                        // fade out at once
 
 // ---- Reciting poems -------------------------------------------------------
 // Now and then somebody knows a poem by heart. The others listen, clap and have something to say about it.
-let poem = null, muse = rnd(...MUSE), told = [];   // told: the poems they have heard already, so that none comes back too soon
+let poem = null, muse = rnd(...MUSE), told = [], verses = 0, wept = null;   // told: the poems they have heard already, so that none comes back too soon; wept: the day of the last sad one
+const today = () => new Date().toDateString();
 const startPoem = men => {
-  const fits = T.poems.filter(p => !p.if || MOMENTS[p.if]());
-  if (fits.every(p => told.includes(p.title))) told = told.slice(-1);
-  const left = fits.filter(p => !told.includes(p.title)), words = left.find(p => p.if) ?? pick(left);   // a poem for this very day goes first
-  told.push(words.title);
   const poet = pick(men)[0], near = men.map(c => c[0]).filter(b => b !== poet).sort((a, b) => Math.abs(a.x - poet.x) - Math.abs(b.x - poet.x)), says = [];
-  let at = 0.2;
+  const sad = verses++ && wept !== today() && Math.random() < SORROW ? T.sad : null;
+  let at = 0.2, words = sad?.poem;
   const say = (who, text, len, gap = 0.15) => { says.push({ who, text, at, len }); at += len + gap; };
-  say(poet, pick(T.poemCall), 1.9); say(near[0], pick(T.poemYes), 1.5);
+  if (sad) { at = 1.4; say(poet, pick(sad.call), 2.4, 0.4); say(near[0], pick(sad.ask), 1.8, 0.6); }   // goes quiet first
+  else {
+    const fits = T.poems.filter(p => !p.if || MOMENTS[p.if]());
+    if (fits.every(p => told.includes(p.title))) told = told.slice(-1);
+    const left = fits.filter(p => !told.includes(p.title));
+    words = left.find(p => p.if) ?? pick(left);   // a poem for this very day goes first
+    told.push(words.title);
+    say(poet, pick(T.poemCall), 1.9); say(near[0], pick(T.poemYes), 1.5);
+  }
   say(poet, `${words.by}, «${words.title}»`, 2.6, 0.5);
-  for (const lines of words.lines) { for (const text of lines) say(poet, text, 1.45 + text.length * 0.045, 0.05); at += 0.5; }
+  const start = says[2].at + 2.6 + 0.5;
+  let last = at;             // where the last stanza begins
+  for (const lines of words.lines) { last = at; for (const text of lines) say(poet, text, 1.45 + text.length * 0.045, 0.05); at += 0.5; }
   const end = at;
+  if (sad) return { t: 0, poet, says, start, last, end, sad, close: Infinity };
   at += 0.3; say(near[0], words.after, 2.2);
   if (near[1]) say(near[1], pick(T.poemThanks), 1.9);
   say(poet, pick(T.poemBow), 1.9);
-  return { t: 0, poet, says, start: says[3].at, end, close: at + 0.2 };
+  return { t: 0, poet, says, start, last, end, close: at + 0.2 };
 };
 const stopPoem = () => {
   if (!poem) return;
   poem = null; muse = rnd(...REST); lull = Math.max(lull, 15);
+};
+const comforter = (men, poet) => {   // the one next to the poet who can hug them, and where to stand for it; it is fine to stay put if there is no room
+  const i = men.findIndex(c => c[0] === poet), others = balls.filter(o => !o.on && o !== poet), away = c => Math.abs(c[0].x - poet.x);
+  const able = [men[i - 1], men[i + 1]].filter(c => c && !c[0].trip && !c[0].work && c[0].ground && Math.abs(c[0].y + c[0].r - poet.y - poet.r) < 80).sort((a, b) => away(a) - away(b));
+  const options = able.map(c => {
+    const root = c[0], side = Math.sign(root.x - poet.x) || 1, x = poet.x + side * (root.r + poet.r) * 1.15, how = cuddle(side < 0 ? [c, men[i]] : [men[i], c], 0) ?? 'pat';
+    const free = x > L + root.r && x < R - root.r && others.every(o => o === root || Math.abs(o.x - x) > o.r + root.r + 4), near = away(c) < (root.r + poet.r) * (1 + HUG);
+    return { root, how, to: !near && free ? x : null, ok: near || free };
+  }).filter(o => o.ok);
+  return options.find(o => o.how !== 'pat') ?? options[0] ?? null;
+};
+const comfort = (men, dt) => {   // after a sad poem somebody comes closer and hugs the poet, and the others find some kind words
+  const k = poem, { poet, sad } = k;
+  if (!k.friend) {
+    const c = comforter(men, poet), root = c?.root ?? men.map(c => c[0]).filter(b => b !== poet).sort((a, b) => Math.abs(a.x - poet.x) - Math.abs(b.x - poet.x))[0];
+    k.friend = { ...c, root, t: 0 }; k.says.push({ who: root, text: pick(c ? sad.hug : sad.cheer), at: k.t, len: 1.9 });
+  }
+  const f = k.friend;
+  if (!men.some(c => c[0] === f.root)) return stopPoem();
+  f.t += dt;
+  if (f.t < 1.5) return;
+  if (f.to) { f.root.trip = walk(f.root, f.to); f.to = null; f.off = true; }
+  if (f.root.trip || f.t < 2 || !f.root.ground) return;
+  // From here on it is a usual hug, and it ends or gets interrupted like any other.
+  const pair = men.filter(c => c[0] === poet || c[0] === f.root), close = f.how, len = { hug: 5, lift: 5.6, pat: 4.6 }[close] ?? 0;
+  if (close) pairs.set(pair[0][0].id + '-' + pair[1][0].id, { wait: 6, turn: 2, on: { t: 0, close, chat: null, first: pair[0][0] === poet ? 1 : 0, puffed: false, len, parts: [],
+    small: tall(pair[0]) < tall(pair[1]) ? 0 : 1, homes: pair.map(c => c[0].spot), roots: pair.map(c => c[0]) } });
+  poet.stay = f.root.stay = time + 25;
+  const rest = shuffled(men.map(c => c[0]).filter(b => b !== poet && b !== f.root)), cheer = shuffled(sad.cheer.filter(s => !k.says.some(l => l.text === s)));
+  remark(poet, pick(sad.better), len + 0.3, 'laugh');
+  (rest.length ? rest.slice(0, 2) : [f.root]).forEach((b, i) => remark(b, cheer[i], len + 3.6 + 2.7 * i));
+  stopPoem();
 };
 const recite = (dt, men) => {
   const k = poem, others = men.map(c => c[0]).filter(b => b !== k.poet);
   if (!others.length || others.length === men.length || held?.kid || project || k.t > k.close) return stopPoem();
   if (k.poet.act) return;                    // busy for a moment, the poem goes on afterwards
   const t = k.t += dt, head = chain(k.poet).at(-1), near = others.reduce((a, b) => Math.abs(a.x - k.poet.x) < Math.abs(b.x - k.poet.x) ? a : b);
+  if (k.sad && t > k.end) wept = today();
+  if (k.sad && t > k.end + 4.4) { comfort(men, dt); if (!poem) return; }
   const line = k.says.find(l => t >= l.at && t < l.at + l.len), sayE = line ? smooth(Math.min(t - line.at, line.at + line.len - t) / 0.2) : 0;
   const words = b => line?.who === b ? { say: line.text, sayE } : { say: null, sayE: 0 };
   const dir = Math.sign(near.x - k.poet.x) || 1, on = between(t, k.start - 0.3, k.end, 0.5);
+  const sad = k.sad ? 1 - 0.6 * between(t, k.last, k.end + 0.6, 1.5) : 0, claps = k.end + (sad ? 1.2 : 0.1);   // the last stanza is a hopeful one, and after a sad poem it is quiet for a moment
   k.up = (k.up ?? 0) + ((line?.who === k.poet ? 1 : 0.3) - (k.up ?? 0)) * (1 - Math.exp(-5 * dt));   // the hand rises with every line
-  k.poet.act = on ? { kind: 'recite', t, dir, e: on, up: k.up, look: { x: head.x + dir * (40 + (calm ? 0 : Math.sin(t * 0.9) * 50)), y: head.y - 22 }, ...words(k.poet) }
+  if (sad && !on) k.poet.act = { kind: 'think', t, dir, e: smooth(Math.min(t, Math.abs(t - k.start + 0.3), Math.max(t < k.start ? 9 : 0, t - k.end)) / 0.4), sad, look: k.friend ? chain(k.friend.root).at(-1) : { x: head.x + dir * 40, y: head.y + 90 }, ...words(k.poet) };
+  else k.poet.act = on ? { kind: 'recite', t, dir, e: on, up: k.up * (1 - sad * 0.35), sad, look: { x: head.x + dir * (40 + (calm ? 0 : Math.sin(t * (sad ? 0.5 : 0.9)) * 50)), y: head.y - 22 + sad * 50 }, ...words(k.poet) }
     : { kind: line?.who === k.poet ? 'talk' : 'listen', t, dir, e: 1, other: near, look: chain(near).at(-1), ...words(k.poet) };
-  if (!calm) for (const b of chain(k.poet)) if (b.on) b.lean = Math.sin(t * 1.3) * b.r * 0.06 * on;
+  if (!calm) for (const b of chain(k.poet)) if (b.on) b.lean = Math.sin(t * (sad ? 0.8 : 1.3)) * b.r * 0.06 * on;
   others.forEach((root, i) => {
+    if (root.act && root === k.friend?.root) Object.assign(root.act, words(root));
     if (root.act || root.trip || root.work) return;
-    const claps = between(t, k.end + 0.1 + 0.15 * i, k.end + 3 + 0.15 * i, 0.35), dir = Math.sign(k.poet.x - root.x) || 1;
-    root.act = { kind: claps ? 'clap' : 'listen', t, dir, e: claps || 1, other: k.poet, look: head, ...words(root) };
-    for (const b of chain(root)) if (b.on) b.lean = b.r * dir * (0.05 + 0.05 * claps);
+    const clap = between(t, claps + 0.15 * i, claps + 2.9 + 0.15 * i, 0.35), dir = Math.sign(k.poet.x - root.x) || 1;
+    root.act = { kind: clap ? 'clap' : 'listen', t, dir, e: clap || 1, other: k.poet, look: head, ...words(root) };
+    for (const b of chain(root)) if (b.on) b.lean = b.r * dir * (0.05 + 0.05 * clap);
   });
 };
 
@@ -799,7 +846,7 @@ const socialize = dt => {
         return;
       }
       const t = on.close ? on.t : on.t - (me === on.first ? 0 : 1.2), len = on.close ? on.len : 2.4;
-      const dir = me ? -1 : 1, act = c[0].act = { me, t, dir, e: smooth(Math.min(t, len - t) / 0.4), other: pair[1 - me][0], ...(on.close ? { kind: on.close } : on.parts[me]) };
+      const dir = me ? -1 : 1, act = c[0].act = { me, t, dir, e: smooth(Math.min(t, len - t) / 0.4), other: pair[1 - me][0], ...(on.close ? { kind: on.close, pats: me === on.first } : on.parts[me]) };
       let reach = Math.min(0.3, 0.12 + Math.max(0, gap) * 0.5) * (on.close ? 1 : 0.25);
       if (on.close === 'lift') {   // reach, raise, cuddle, lower, let go
         act.up = smooth(Math.min(t - 0.5, len - 0.6 - t) / 0.9);
@@ -1134,6 +1181,15 @@ const drawArms = (c, layer) => {
       } else if (act.kind === 'recite') {   // a hand on the heart, the other one paints the words
         if (s === act.dir) { const a = rest - 0.15 - act.up * (calm ? 0.4 : 0.5 + 0.12 * Math.sin(act.t * 2.4)); tx = sx + s * Math.cos(a) * r * 0.95; ty = sy + Math.sin(a) * r * 0.95; }
         else { own = 'front'; tx = body.x + s * r * 0.2; ty = body.y - r * 0.3; bow = 0.35; }
+      } else if (act.kind === 'think') {   // the chin rests in a hand
+        own = 'front';
+        if (s === act.dir) { tx = head.x + s * head.r * 0.3; ty = head.y + head.r * 0.86; bow = 0.4; }
+        else { tx = body.x + s * r * 0.15; ty = body.y + r * 0.25; bow = 0.35; }
+      } else if (act.kind === 'pat') {     // a hand on the friend's shoulder
+        if (s === act.dir && act.pats) {
+          const y = body.y - r * 0.3, o = chain(act.other).slice(0, -1).reduce((m, b) => Math.abs(b.y - y) < Math.abs(m.y - y) ? b : m);
+          own = 'front'; tx = o.x - s * o.r * 0.45; ty = clamp(y, o.y - o.r * 0.6, o.y + o.r * 0.6) + (calm ? 0 : Math.sin(act.t * 6) * r * 0.05); bow = -0.1;
+        }
       } else if (act.kind === 'sing') {   // one hand holds the star, the other keeps time
         const a = s === act.side ? -0.8 : rest - 0.3 - act.sway * 0.25;
         tx = sx + s * Math.cos(a) * r * 0.85; ty = sy + Math.sin(a) * r * 0.85;
@@ -1224,8 +1280,10 @@ const drawFace = (b, look, act) => {
   }
   const scared = act?.kind === 'scared' ? act.e : 0, wide = 1 + 0.35 * scared;   // big eyes
   const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look) || (['laugh', 'yawn', 'groan'].includes(act?.kind) && act.e > 0.5), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : 1;
+  const sad = act?.sad ? act.sad * act.e : 0;
   for (const s of [-1, 1]) {
     const p = at(s * 0.31, -0.16);
+    if (sad > 0.2) { const a = at(s * 0.17, -0.5 - 0.1 * sad), b = at(s * 0.47, -0.42 + 0.02 * sad); line(coal, Math.max(1.2, r * 0.055), [a.x, a.y], [b.x, b.y]); }   // brows
     if (shut) {             // eyes closed, smiling
       g.strokeStyle = coal; g.lineWidth = Math.max(1.4, r * 0.07); g.lineCap = 'round';
       g.beginPath(); g.ellipse(p.x, p.y + r * 0.05, r * 0.13 * p.k, r * 0.12, 0, Math.PI, TAU); g.stroke();
@@ -1248,6 +1306,9 @@ const drawFace = (b, look, act) => {
     const m = at(0, 0.48), k = act.e; g.fillStyle = '#4a2529'; oval(m.x, m.y, r * 0.15 * m.k, r * (0.1 + 0.13 * k));
   } else if ((act?.kind === 'bye' && act.e > 0.3) || act?.kind === 'fall' || scared > 0.3 || (act?.kind === 'sing' && act.open) || (act?.say && act.kind !== 'sing' && act.kind !== 'laugh' && !calm && (act.sayE ?? act.e) > 0.6 && Math.sin(time * 17) > 0)) {   // startled or speaking
     const m = at(0, 0.47); g.fillStyle = '#4a2529'; oval(m.x, m.y, r * 0.1 * m.k, r * 0.13);
+  } else if (sad > 0.5) {
+    trace([-3, -2, -1, 0, 1, 2, 3].map(i => at(i * 0.07, 0.46 + i * i * 0.011)));
+    g.strokeStyle = coal; g.lineWidth = Math.max(1.3, r * 0.06); g.lineCap = g.lineJoin = 'round'; g.stroke();
   } else if (look.mouth === 2 || (act?.kind === 'laugh' && act.e > 0.3)) { // laughing
     trace([[-0.27, 0.36], [0, 0.4], [0.27, 0.36], [0.2, 0.53], [0.09, 0.61], [-0.09, 0.61], [-0.2, 0.53]].map(([u, v]) => at(u, v)));
     g.closePath(); g.fillStyle = '#7a2f35'; g.strokeStyle = '#7a2f35'; g.lineWidth = r * 0.05; g.lineJoin = 'round'; g.fill(); g.stroke();
@@ -1508,7 +1569,7 @@ const draw = () => {
   if (held) roots.push(held);
   for (const b of roots) if (b.act?.kind === 'hug' || b.act?.big) drawArms(chain(b), 'under');
   for (const b of roots) drawStack(chain(b));
-  for (const b of roots) if (['hug', 'clap', 'work', 'scared', 'throw', 'laugh', 'groan', 'nose', 'yawn', 'recite'].includes(b.act?.kind) || b.act?.big) drawArms(chain(b), 'front');
+  for (const b of roots) if (['hug', 'clap', 'work', 'scared', 'throw', 'laugh', 'groan', 'nose', 'yawn', 'recite', 'think', 'pat'].includes(b.act?.kind) || b.act?.big) drawArms(chain(b), 'front');
   if (carol) for (const s of carol.singers) if (s.root.act?.kind === 'sing' && s.root.act.hand) drawCarolStar(s.root.act);
   for (const { act } of roots) if (act?.hand && act.kind === 'throw' && act.ball) drawBall({ ...act.hand, r: act.ball, a: 0, seed: 3 });
     else if (act?.hand && act.kind === 'flake') drawFlake(act.hand.x + act.dir * 4, act.hand.y - 7 - (calm ? 0 : Math.max(0, 1 - act.t / 1.2) * 60), act.e);
@@ -1552,7 +1613,15 @@ const drawBack = () => {
   x.fillStyle = glow; x.fillRect(0, 0, W, H);
   if (moon.naturalWidth) { const w = m.size * moon.naturalWidth / moon.naturalHeight; x.drawImage(moon, m.x - w / 2, m.y - m.size / 2, w, m.size); }
 };
-for (const [image, file] of [[village, 'village'], [moon, 'moon']]) { image.onload = () => { if (W) drawBack(); }; image.src = `art/${file}.webp`; }
+for (const [image, file] of [[village, 'village'], [moon, 'moon']]) {
+  image.onload = () => {     // both appear together, over the blurred preview from the page itself; without the village the preview stays
+    if (!village.complete || !moon.complete || !village.naturalWidth) return;
+    if (W) drawBack();
+    stage.classList.add('drawn');
+    setTimeout(() => $('dusk')?.remove(), 1500);
+  };
+  image.onerror = image.onload; image.src = `art/${file}.webp`;
+}
 const fit = c => {
   const q = Math.min(2, devicePixelRatio || 1), x = c.getContext('2d');
   c.width = Math.round(W * q); c.height = Math.round(H * q); x.setTransform(q, 0, 0, q, 0, 0);
@@ -1582,7 +1651,7 @@ const settle = () => {      // put every stack straight onto the snow
 };
 const save = () => ({
   v: 3, last: [lastLook, lastHat],
-  h: Array.from(h, v => Math.round(v * 10) / 10), fall, lang, sound, turn, told,
+  h: Array.from(h, v => Math.round(v * 10) / 10), fall, lang, sound, turn, told, wept,
   b: balls.map(b => [((b.carry?.home.x ?? b.trip?.to ?? b.x) - L) / (R - L), b.r, b.hat, b.seed, balls.indexOf(b.on), b.look]),
 });
 const load = d => {
@@ -1599,6 +1668,7 @@ const load = d => {
   if (d.v > 2 && FALL[d.fall]) fall = d.fall;   // older saves only remember the old default
   turn = d.turn | 0;
   told = Array.isArray(d.told) ? d.told.filter(t => typeof t === 'string').slice(-50) : [];
+  wept = d.wept ?? null;
   settle();
   return true;
 };
@@ -1761,7 +1831,7 @@ const start = d => {
   const ro = new ResizeObserver(layout); ro.observe(stage); ro.observe(card); ro.observe(document.querySelector('header'));   // the header grows when its font arrives
   addEventListener('pagehide', store);
   setInterval(store, 10000);
-  requestAnimationFrame(t => { last = t; frame(t); });
+  requestAnimationFrame(t => { last = t; frame(t); stage.classList.add('on'); $('tools').inert = false; $('wait').remove(); });
 };
 const hot = window.claude?.hot;
 hot?.snapshot?.(save);

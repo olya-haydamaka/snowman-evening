@@ -7,6 +7,8 @@
 // `songs` are what they sing when nobody has touched the snow for a while, in turn; the tunes are in SONGS in game.js.
 // `poems` are what they recite now and then: by Ukrainian authors whose copyright has expired, so only in Ukrainian and with no word changed.
 // `lines` are verses, `after` is what a listener says, and `if` works as in the chats.
+// `sad` is one more poem, and very rare: whoever recites it is sad, and the others comfort them. `call`, `ask`: before the poem,
+// `hug`: whoever comes closer, `better`: the poet feels better, `cheer`: what everybody else says.
 // `local` replaces some lines for a snowman who speaks a dialect; in Ukrainian it is the speech of Zakarpattia.
 // Its chats: `local` when the one who answers speaks it, `stranger` when only the one who starts does, `locals` when both do.
 // Keep a line under about 30 characters, so that its bubble fits on a phone.
@@ -63,10 +65,10 @@ const WORDS = {
     weather: [['Ох, як тихо.', 'Аж чути, як сніг рипить.'], ['Гарний сніжок.', 'Саме те!'], ['Брр, хурделиця!', 'Тримайте шапки!']],
 
     local: {
-      hello: ['Гей, цімборе!', 'Ходи туй!'],
+      hello: ['Гей, цімборе!', 'Пой сюди!'],
       reply: ['Йой, цімборе!', 'Йой, як файно!'],
       niceHat: ['Файний калап!'],
-      solo: ['Йой, як файно!', 'Фест студено!', 'Позирай, сніг!', 'Йой, де моя ґомбиця?'],
+      solo: ['Йой, як файно!', 'Фест студено!', 'Позирай, сніг!', 'Йой, де моя ґомбиця?', 'Ох и сніги ниська намело!'],
       hits: ['Ото гунцут!'],
       newHat: ['Йой, як файно!', 'Файний калап!'],
       carolYes: ['Айно!', 'Бізувно!'],
@@ -136,6 +138,20 @@ const WORDS = {
         ['І празникує люд,', 'Вигукує раденький:', '«Прощай, Старенький Рік!', 'Здоров був, Молоденький!»'],
       ] },
     ],
+    sad: {
+      call: ['Щось я задумався…', 'Щось мені сумно стало…'],
+      ask: ['Що з тобою?', 'Ти чого зажурився?'],
+      hug: ['Ходи, обійму!', 'Іди-но сюди!', 'Можна, я поруч постою?'],
+      better: ['Ой, аж на душі тепліше!', 'Тільки не розтопи мене!', 'Дякую! Уже не сумно.'],
+      cheer: ['Ми з тобою!', 'Квіти зійдуть, побачиш!', 'Разом і зима — весна!', 'Не журися, друже!'],
+      poem: { by: 'Леся Українка', title: 'Contra spem spero!', lines: [
+        ['Гетьте, думи, ви хмари осінні!', 'То ж тепера весна золота!', 'Чи то так у жалю, в голосінні', 'Проминуть молодії літа?'],
+        ['Ні, я хочу крізь сльози сміятись,', 'Серед лиха співати пісні,', 'Без надії таки сподіватись,', 'Жити хочу! Геть, думи сумні!'],
+        ['Я на вбогім сумнім перелозі', 'Буду сіять барвисті квітки,', 'Буду сіять квітки на морозі,', 'Буду лить на них сльози гіркі.'],
+        ['І від сліз тих гарячих розтане', 'Та кора льодовая, міцна,', 'Може, квіти зійдуть — і настане', 'Ще й для мене весела весна.'],
+        ['Так! я буду крізь сльози сміятись,', 'Серед лиха співати пісні,', 'Без надії таки сподіватись,', 'Буду жити! Геть, думи сумні!'],
+      ] },
+    },
     carolThanks: ['Дякуємо, співаки!', 'Браво! Дякую!', 'Ой, як гарно! Дякую!', 'Аж сніг заслухався!'],
     carolBow: ['Щедрий вечір вам!', 'На здоров’я!', 'Дякуємо, що слухали!', 'З роси й води вам!'],
     carolEnd: ['Гарно вийшло!', 'Щедрий вечір!', 'Ох і голоси в нас!'],
@@ -192,7 +208,11 @@ const WORDS = {
       { say: ['Маєш лекварь?', 'Ниє. Лем сніг!'], if: 'locals' },
       { say: ['Маєш повидло?', 'Лекварь? Ниє. Лем сніг!'], if: 'local' },
       { say: ['Ти легінь?', 'Айно, сніговий!'], if: 'local' },
-      { ha: ['Ходи туй!', 'Що-що?', 'Іди сюди, кажу!'], if: 'stranger' },
+      { ha: ['Пой сюди!', 'Що-що?', 'Іди сюди, кажу!'], if: 'stranger' },
+      { ha: ['Пой лем на кавіль!', 'Дораз йду!', 'Но, де ти?', 'Йой, та я ніг не маю!'], if: 'locals' },
+      { ha: ['Пой лем на кавіль!', 'Йой, по кавілю зле сплю!', 'Та ти й так лем стоїш!'], if: 'locals' },
+      { ha: ['Пой лем на кавіль!', 'Хіба що з льодом!'], if: 'stranger' },
+      { ha: ['Ходімо на каву!', 'Дораз йду! Лем із льодом!'], if: 'local' },
       { ha: ['Дай п’ять!', 'Маю лише три!'], if: 'twigs' },
       { say: ['Гарні рукавички!', 'Бабуся сплела!'], if: 'mittens' },
       { ha: ['Оце вуса!', 'Козацькі!'], if: 'moustache' },
@@ -344,7 +364,7 @@ const WORDS = {
         'Hats on straight and carrots steady,', 'Fa la la, la la la, la la la!', 'Sing it loud if you are ready,', 'Fa la la la la, la la la la!',
       ] },
     ],
-    poemCall: [], poemYes: [], poemThanks: [], poemBow: [], poems: [],
+    poemCall: [], poemYes: [], poemThanks: [], poemBow: [], poems: [], sad: null,
     carolThanks: ['Thank you, singers!', 'Bravo! Thank you!', 'That was lovely!', 'Even the snow listened!', 'Thanks for the song!'],
     carolBow: ['Happy New Year!', 'You’re welcome!', 'Thanks for listening!'],
     carolEnd: ['That went well!', 'Happy New Year!', 'What voices we have!'],

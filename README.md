@@ -18,7 +18,7 @@
 
 Якщо пів хвилини-хвилину нічого не чіпати, хтось гукне: «Нумо щедрувати!» Сніговики зійдуться докупи, візьмуть із неба зірки, вдягнуть хустки чи кучму й заспівають «Щедрика», а наступного разу — «Добрий вечір тобі, пане господарю». Коли їх багато, частина слухає, а потім плескає й дякує. Звук вмикається після першого клацання чи дотику, а вимкнути його можна кнопкою з гучномовцем.
 
-А час від часу хтось читає напам’ять зимовий вірш українського класика, і решта слухає, плескає й має що сказати.
+А час від часу хтось читає напам’ять зимовий вірш українського класика, і решта слухає, плескає й має що сказати. А зовсім рідко хтось засумує й прочитає «Contra spem spero!» Лесі Українки. Тоді його обіймуть і втішать.
 
 Приблизно кожен четвертий сніговик — із Закарпаття й говорить по-тамтешньому.
 
@@ -42,7 +42,7 @@
 
 «Добрий вечір тобі, пане господарю» — народна колядка. Мелодія — за [нотами у Вікісховищі](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%B1%D1%80%D0%B8%D0%B9_%D0%B2%D0%B5%D1%87%D1%96%D1%80_%D1%82%D0%BE%D0%B1%D1%96,_%D0%BF%D0%B0%D0%BD%D0%B5_%D0%B3%D0%BE%D1%81%D0%BF%D0%BE%D0%B4%D0%B0%D1%80%D1%8E.GIF) (CC0), слова народні, нижні голоси написано для гри.
 
-Вірші — Леоніда Глібова (1827–1893), Якова Щоголева (1824–1898), Олени Пчілки (1849–1930) та Олександра Олеся (1878–1944), уривками й без змін у словах. Строк авторського права на них минув. Тексти звірено за [Освіта.UA](https://osvita.ua/school/literature/), [УкрЛібом](https://www.ukrlib.com.ua/) та іншими сайтами.
+Вірші — Леоніда Глібова (1827–1893), Якова Щоголева (1824–1898), Олени Пчілки (1849–1930), Лесі Українки (1871–1913) та Олександра Олеся (1878–1944), уривками й без змін у словах. Строк авторського права на них минув. Тексти звірено за [Освіта.UA](https://osvita.ua/school/literature/), [УкрЛібом](https://www.ukrlib.com.ua/) та іншими сайтами.
 
 Це неофіційний проєкт. Він не пов’язаний з Anthropic і не схвалений нею. Claude та Anthropic є торговельними марками Anthropic, PBC.
 
@@ -68,7 +68,7 @@ Every snowman is different. They watch the mouse or your finger, look at each ot
 
 Leave them be for half a minute to a minute, and one will call the others to sing. They come together, take stars from the sky, put on flowered shawls (khustky) or a lambskin hat (kuchma), and sing Shchedryk, the Ukrainian song known in English as Carol of the Bells. Next time it is Deck the Halls, or in Ukrainian the carol Dobryi vechir tobi. In a big group some of them listen, then clap and say thanks. Sound starts after your first click or tap, and the speaker button turns it off.
 
-In Ukrainian, now and then one of them recites a winter poem by a Ukrainian classic, while the others listen, clap and comment.
+In Ukrainian, now and then one of them recites a winter poem by a Ukrainian classic, while the others listen, clap and comment. Very rarely one feels sad and recites *Contra spem spero!* by Lesia Ukrainka, and the others hug and comfort them.
 
 In Ukrainian, about one snowman in four comes from Zakarpattia and speaks its dialect.
 
@@ -84,12 +84,14 @@ Open `index.html` in a browser. There is nothing to install or build.
 |---|---|
 | `index.html` | the page and its styles |
 | `game.js` | snow, physics, drawing and what the snowmen do and sing |
-| `words.js` | everything the game says, one block per language |
+| `words.js` | everything the game says, one block per language (the first words of the page are also in `index.html`) |
 | `art/` | the village and the moon, from a painting by Olya Haydamaka |
 | `fonts/` | Cormorant Garamond, for the title |
 | `wrangler.jsonc`, `_headers`, `.assetsignore` | hosting as a static site on Cloudflare |
 
 Each language in `words.js` has its own jokes, written for it rather than translated. To add a language, copy a block, write your own lines, and add a button for it in `index.html`.
+
+On a slow connection the page shows its own light picture first: the sky, a tiny blurred village and all the Ukrainian labels. The snowmen come next, and the full painting fades in last.
 
 ### Privacy
 
@@ -105,7 +107,7 @@ The music is Shchedryk by Mykola Leontovych (1877–1921), based on a folk melod
 
 The other two songs are traditional. Dobryi vechir tobi is a Ukrainian folk carol with its folk words, after [this score on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%B1%D1%80%D0%B8%D0%B9_%D0%B2%D0%B5%D1%87%D1%96%D1%80_%D1%82%D0%BE%D0%B1%D1%96,_%D0%BF%D0%B0%D0%BD%D0%B5_%D0%B3%D0%BE%D1%81%D0%BF%D0%BE%D0%B4%D0%B0%D1%80%D1%8E.GIF) (CC0). Deck the Halls is a Welsh tune first printed in 1794, sung here with mostly new words. The lower voices of both were written for this game.
 
-The poems, in Ukrainian only, are excerpts from Leonid Hlibov (1827–1893), Yakiv Shchoholiv (1824–1898), Olena Pchilka (1849–1930) and Oleksandr Oles (1878–1944), with no word changed. Their copyright has expired.
+The poems, in Ukrainian only, are excerpts from Leonid Hlibov (1827–1893), Yakiv Shchoholiv (1824–1898), Olena Pchilka (1849–1930), Lesia Ukrainka (1871–1913) and Oleksandr Oles (1878–1944), with no word changed. Their copyright has expired.
 
 This is an unofficial project, not affiliated with or endorsed by Anthropic. Claude and Anthropic are trademarks of Anthropic, PBC.
 
