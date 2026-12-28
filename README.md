@@ -18,7 +18,7 @@
 
 Якщо пів хвилини-хвилину нічого не чіпати, хтось гукне: «Нумо щедрувати!» Сніговики зійдуться докупи, візьмуть із неба зірки, вдягнуть хустки чи кучму й заспівають «Щедрика», а наступного разу — «Добрий вечір тобі, пане господарю». Коли їх багато, частина слухає, а потім плескає й дякує. Звук вмикається після першого клацання чи дотику, а вимкнути його можна кнопкою з гучномовцем.
 
-А час від часу хтось читає напам’ять зимовий вірш українського класика, і решта слухає, плескає й має що сказати. А зовсім рідко хтось засумує й прочитає «Contra spem spero!» Лесі Українки. Тоді його обіймуть і втішать.
+А час від часу хтось читає напам’ять зимовий вірш українського класика, і решта слухає, плескає й має що сказати. Після кожних трьох пісень хтось засумує й прочитає «Contra spem spero!» Лесі Українки. Тоді його обіймуть і втішать.
 
 Приблизно кожен четвертий сніговик — із Закарпаття й говорить по-тамтешньому.
 
@@ -68,7 +68,7 @@ Every snowman is different. They watch the mouse or your finger, look at each ot
 
 Leave them be for half a minute to a minute, and one will call the others to sing. They come together, take stars from the sky, put on flowered shawls (khustky) or a lambskin hat (kuchma), and sing Shchedryk, the Ukrainian song known in English as Carol of the Bells. Next time it is Deck the Halls, or in Ukrainian the carol Dobryi vechir tobi. In a big group some of them listen, then clap and say thanks. Sound starts after your first click or tap, and the speaker button turns it off.
 
-In Ukrainian, now and then one of them recites a winter poem by a Ukrainian classic, while the others listen, clap and comment. Very rarely one feels sad and recites *Contra spem spero!* by Lesia Ukrainka, and the others hug and comfort them.
+In Ukrainian, now and then one of them recites a winter poem by a Ukrainian classic, while the others listen, clap and comment. After every three songs one feels sad and recites *Contra spem spero!* by Lesia Ukrainka, and the others hug and comfort them.
 
 In Ukrainian, about one snowman in four comes from Zakarpattia and speaks its dialect.
 

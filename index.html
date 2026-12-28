@@ -104,7 +104,8 @@ button { height: 46px; padding: 0 16px; border: 1px solid var(--line); border-ra
   #card { width: calc(100% - 24px); padding: 24px 14px 12px; gap: 8px; bottom: calc(52px + var(--below)); }
   #info { flex: 1 0 100%; } #info p { font-size: 15px; text-align: center; }
   #tools { flex: 1 0 100%; flex-wrap: nowrap; gap: 6px; }
-  #falls, #clear span, #lang label:has(:checked) { display: none; }
+  #falls, #clear span { display: none; }
+  #lang label:has(:checked) { display: none; }   /* on its own: a browser without :has skips only this */
   #fall { display: block; flex: 1 0 118px; height: 44px; padding: 0 21px 0 10px; border: 1px solid var(--line); border-radius: 13px; color: var(--ink); font: 500 16px var(--font); appearance: none; -webkit-appearance: none;
     background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="%23bccae2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>') no-repeat right 6px center / 12px; }
   #fall option { background: var(--card); }
@@ -113,6 +114,10 @@ button { height: 46px; padding: 0 16px; border: 1px solid var(--line); border-ra
 }
 @media (max-height: 520px) { header { top: 14px; left: max(24px, env(safe-area-inset-left, 0px)); text-align: left; } h1 { font-size: 30px; margin: 0 0 2px; } header p { margin: 0; font-size: 17px; } #info p { font-size: 14px; line-height: 1.35; }
   #card { padding: 18px 18px 10px; bottom: calc(34px + var(--below)); } #tools { flex-wrap: nowrap; gap: 6px; } #info { flex-basis: 120px; } fieldset span { padding: 0 7px; } button { padding: 0 10px; } #sound, #share { width: 40px; } #clear { width: min-content; line-height: 1.15; } }
+@media (max-height: 520px) and (max-width: 720px) { #clear span { display: none; } #clear svg { display: block; } #clear { display: grid; place-items: center; width: 40px; padding: 0; } }
+@media (max-height: 520px) and (max-width: 640px) { #card { bottom: calc(48px + var(--below)); } #info { display: none; } #tools { flex: 1; justify-content: space-between; } }
+@media (min-width: 461px) and (max-width: 900px) and (min-height: 521px) { #card { justify-content: center; } #info { flex-basis: 100%; text-align: center; } }
+@media (max-width: 310px) { #lang { min-width: 34px; } #tools #fall { flex: 1 1 60px; } #tools button { flex: 0 0 34px; width: 34px; } #stage #card { bottom: calc(66px + var(--below)); } }
 @media (max-width: 350px) { #card { width: calc(100% - 16px); padding-inline: 10px; } #tools { gap: 5px; } #fall { flex-basis: 111px; padding: 0 17px 0 8px; background-position-x: calc(100% - 4px); } fieldset span { font-size: 14px; } h1 { font-size: 34px; } header p { font-size: 18px; } #info p { font-size: 14px; } footer { font-size: 11.5px; } :lang(en) #card { bottom: calc(66px + var(--below)); } }   /* the English credit takes three lines */
 </style>
 </head>

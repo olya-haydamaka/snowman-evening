@@ -26,7 +26,7 @@ const LULL = [30, 50];     // seconds nobody touches the game before the snowmen
 const ENCORE = [120, 200]; // and the pause before they sing again
 const MUSE = [70, 110];    // seconds before somebody recites a poem
 const REST = [110, 190];   // and the pause before the next one
-const SORROW = 1 / 6;        // how often it is the sad poem instead, at most once a day and never first
+const SORROW = 3;           // after so many songs the next poem is the sad one
 const GAZE = 3;            // seconds the snowmen keep watching a pointer that does not move
 const HATS = 7;            // hat styles; the value HATS means bare-headed
 const EARMUFFS = 4;        // the one hat that can't be tipped
@@ -49,9 +49,13 @@ const mouse = { x: 0, y: 0, seen: false, touch: false, rest: Infinity, at: -99 }
 let sound = true;                          // may the snowmen be heard singing?
 let lang = 'uk', T = WORDS.uk;             // the words in use, see words.js
 
+CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, w, h, r) {   // missing in Safari 15, so on older iPads and iPhones
+  r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+  this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+};
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
-const maxR = () => clamp((R - L) * 0.075, 34, 66);
+const maxR = () => Math.min(clamp((R - L) * 0.075, 34, 66), Math.max(24, top / 5.2));   // three such balls with a hat fit under the top of the page
 
 // ---- Snow on the ledge ----------------------------------------------------
 const depth = x => {
@@ -218,6 +222,8 @@ const met = new Map();                     // which two have greeted each other,
 let recent = [], remarks = [], lastFall = -99, lastBorn = -99, wander = 14, mutter = 9;
 const running = () => [...pairs.values()].filter(p => p.on), talking = () => running().some(p => p.on.close !== 'hug');
 let breath = 0;                            // a pause after each conversation, before the next one
+let empty = 0;             // how long there has been nothing on the snow
+let skill = 3, lesson = 10, lessons = 0;   // what the player can do: 0 nothing yet, 1 roll a ball, 2 stack them, 3 change a hat; time until the snowmen explain the next step
 let alone = rnd(...LONELY), project = null;   // time until a single snowman gets bored, and the friend it is making
 
 const remark = (b, say, wait = 0, how = 'talk') => { // one snowman comments on something that just happened
@@ -626,11 +632,10 @@ const hush = () => {                        // fade out at once
 
 // ---- Reciting poems -------------------------------------------------------
 // Now and then somebody knows a poem by heart. The others listen, clap and have something to say about it.
-let poem = null, muse = rnd(...MUSE), told = [], verses = 0, wept = null;   // told: the poems they have heard already, so that none comes back too soon; wept: the day of the last sad one
-const today = () => new Date().toDateString();
+let poem = null, muse = rnd(...MUSE), told = [], wept = 0;   // told: the poems they have heard already, so that none comes back too soon; wept: how many songs there had been at the last sad one
 const startPoem = men => {
   const poet = pick(men)[0], near = men.map(c => c[0]).filter(b => b !== poet).sort((a, b) => Math.abs(a.x - poet.x) - Math.abs(b.x - poet.x)), says = [];
-  const sad = verses++ && wept !== today() && Math.random() < SORROW ? T.sad : null;
+  const sad = turn - wept >= SORROW ? T.sad : null;
   let at = 0.2, words = sad?.poem;
   const say = (who, text, len, gap = 0.15) => { says.push({ who, text, at, len }); at += len + gap; };
   if (sad) { at = 1.4; say(poet, pick(sad.call), 2.4, 0.4); say(near[0], pick(sad.ask), 1.8, 0.6); }   // goes quiet first
@@ -694,7 +699,7 @@ const recite = (dt, men) => {
   if (!others.length || others.length === men.length || held?.kid || project || k.t > k.close) return stopPoem();
   if (k.poet.act) return;                    // busy for a moment, the poem goes on afterwards
   const t = k.t += dt, head = chain(k.poet).at(-1), near = others.reduce((a, b) => Math.abs(a.x - k.poet.x) < Math.abs(b.x - k.poet.x) ? a : b);
-  if (k.sad && t > k.end) wept = today();
+  if (k.sad && t > (k.start + k.end) / 2) wept = turn;   // heard most of it, no need to start again
   if (k.sad && t > k.end + 4.4) { comfort(men, dt); if (!poem) return; }
   const line = k.says.find(l => t >= l.at && t < l.at + l.len), sayE = line ? smooth(Math.min(t - line.at, line.at + line.len - t) / 0.2) : 0;
   const words = b => line?.who === b ? { say: line.text, sayE } : { say: null, sayE: 0 };
@@ -882,8 +887,15 @@ const socialize = dt => {
     if (held.kid && chain(held).at(-1).look) remark(held, pick(T.lifted));
   }
   const idle = men.filter(c => !c[0].act && !c[0].work && c[0].ground);
+  if (skill < 3 && lessons < 5 && !held && !wait && !carol && !scare && (lesson -= dt) < 0 && !talking() && !aside && idle.length) { lesson = 40; lessons++; mutter = rnd(11, 20); remark(pick(idle)[0], T.teach[skill], 0, 'show'); }
   if (!wait && !carol && !scare && !project && (mutter -= dt) < 0 && !talking() && !aside) { mutter = rnd(11, 20); if (idle.length) { const b = pick(idle)[0], how = pick(Object.keys(T.doing)); if (Math.random() < 0.4) remark(b, pick(T.doing[how]), 0, how); else remark(b, phrase(b, 'solo')); } }
   if (!calm && !held && !wait && !carol && !scare && !pitching && !shots.length && (wander -= dt) < 0) wander = travel(men) ? rnd(12, 22) : 2;
+  empty = balls.length ? 0 : empty + dt;
+  if (empty > 15) {          // everything is gone and nothing new has come: a new evening begins
+    cast();
+    for (const b of balls) puff(b.x, b.y, 12, 120);
+    introduce(balls.at(-1), T.born);
+  }
   if (!project) {
     if (men.length !== 1) alone = rnd(...LONELY);
     else if (!held && !pitching && !shots.length && (alone -= dt) < 0 && idle.length) {
@@ -1212,6 +1224,8 @@ const drawArms = (c, layer) => {
       } else if (act.kind === 'yawn') {
         if (s === act.dir) { own = 'front'; tx = head.x + s * head.r * 0.5; ty = head.y + head.r * 0.55; bow = 0.3; }
         else { tx = sx + s * r * 0.55; ty = sy - r * 0.8; }
+      } else if (act.kind === 'show') {    // points down at the snow
+        if (s === act.dir) { tx = sx + s * r * 0.85; ty = sy + r * (0.75 + (calm ? 0 : Math.sin(act.t * 5) * 0.12)); }
       } else if (act.kind === 'flake') {   // an open hand for a snowflake
         if (s === act.dir) { tx = sx + s * r * 0.95; ty = sy - r * 0.35; }
       } else if (act.kind === 'listen') {  // arms at rest
@@ -1638,10 +1652,26 @@ const layout = () => {
     abandon(); quit(); splats = [];
     for (let i = 0; i < h.length; i++) h[i] = old[Math.floor(i / h.length * old.length)];
     pairs.clear();
-    for (const b of balls) { b.x = L + ((b.carry?.home.x ?? b.trip?.to ?? b.x) - oldL) / oldSpan * (R - L); b.r = Math.min(b.r, maxR()); b.carry = b.trip = null; }
-    settle();
+    const size = new Map();
+    for (const b of balls) {
+      if (b.was && Math.abs(b.r - b.was.to) < 0.01) b.r = b.was.from;   // turned back: as big as before
+      size.set(b, b.r);
+      b.x = L + ((b.carry?.home.x ?? b.trip?.to ?? b.x) - oldL) / oldSpan * (R - L); b.r = Math.min(b.r, maxR()); b.carry = b.trip = null;
+    }
+    fitIn(); settle();
+    for (const b of balls) b.was = b.r < size.get(b) ? { from: size.get(b), to: b.r } : null;
   }
   fit(cv); drawBack(); placeStars();
+};
+const fitIn = () => {       // after the page has changed its shape nobody may stand inside a neighbour, or they push each other off the ledge
+  const roots = balls.filter(b => !b.on && b !== held && !b.fell && b.x > L && b.x < R).sort((a, b) => a.x - b.x), wide = b => Math.max(...chain(b).map(o => o.r));
+  const k = (R - L - 8) / roots.reduce((sum, b) => sum + 2 * wide(b), 0);
+  if (k < 1) for (const root of roots) for (const b of chain(root)) b.r *= k;
+  const push = (list, side) => list.forEach((b, i) => {
+    const edge = i ? list[i - 1].x + side * touching(wide(list[i - 1]), wide(b)) : side > 0 ? L + wide(b) + 2 : R - wide(b) - 2;
+    b.x = side > 0 ? Math.max(b.x, edge) : Math.min(b.x, edge);
+  });
+  push(roots, 1); push([...roots].reverse(), -1);
 };
 const settle = () => {      // put every stack straight onto the snow
   for (const root of balls) if (!root.on && root !== held) for (const b of chain(root)) {
@@ -1651,7 +1681,7 @@ const settle = () => {      // put every stack straight onto the snow
 };
 const save = () => ({
   v: 3, last: [lastLook, lastHat],
-  h: Array.from(h, v => Math.round(v * 10) / 10), fall, lang, sound, turn, told, wept,
+  h: Array.from(h, v => Math.round(v * 10) / 10), fall, lang, sound, turn, told, wept, skill,
   b: balls.map(b => [((b.carry?.home.x ?? b.trip?.to ?? b.x) - L) / (R - L), b.r, b.hat, b.seed, balls.indexOf(b.on), b.look]),
 });
 const load = d => {
@@ -1667,17 +1697,22 @@ const load = d => {
   [lastLook, lastHat] = d.last ?? [null, null];
   if (d.v > 2 && FALL[d.fall]) fall = d.fall;   // older saves only remember the old default
   turn = d.turn | 0;
+  skill = [0, 1, 2].includes(d.skill) ? d.skill : 3;
   told = Array.isArray(d.told) ? d.told.filter(t => typeof t === 'string').slice(-50) : [];
-  wept = d.wept ?? null;
-  settle();
+  wept = Number.isInteger(d.wept) ? clamp(d.wept, 0, turn) : turn;
+  fitIn(); settle();
+  if (!balls.length) cast();   // nobody lives here any more
   return true;
 };
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save())); } catch {} };
-const fresh = () => {       // fresh snow, two finished snowmen and a loose ball
+const fresh = () => {       // smooth snow and somebody on it
   for (let i = 0; i < h.length; i++) {
     const x = i * CELL, edge = Math.min(i, h.length - i) * CELL;
     h[i] = 25 + 5 * Math.sin(x * 0.012 + 1) + 3 * Math.sin(x * 0.031) + 10 * Math.exp(-edge / 60);
   }
+  cast();
+};
+const cast = () => {        // two snowmen and a ball to begin with
   const m = maxR(), w = R - L;
   const build = (x, sizes) => sizes.map(k => makeBall(x, 0, m * k)).map((b, i, all) => {
     if (i) { b.on = all[i - 1]; all[i - 1].kid = b; }
@@ -1708,8 +1743,8 @@ const speak = to => {        // switch the whole page to another language
 
 // ---- Input ----------------------------------------------------------------
 const hit = (x, y) => {
-  let found = null;
-  for (const b of balls) if (Math.hypot(x - b.x, y - b.y) < Math.max(b.r, mouse.touch ? 24 : 16)) if (!found || b.on || !found.on) found = b;
+  let found = null, best = Infinity;   // the one whose middle is nearest for its size
+  for (const b of balls) { const d = Math.hypot(x - b.x, y - b.y); if (d < Math.max(b.r, mouse.touch ? 24 : 16) && d / b.r < best) { best = d / b.r; found = b; } }
   return found;
 };
 const onSnow = (x, y) => x > L + 4 && x < R - 4 && y > surf(x) - 16 && y < top + 12;
@@ -1721,15 +1756,19 @@ const track = e => {
 const inControls = e => e.target.closest('button, fieldset, select, a');
 const release = () => {
   if (!held) return;
-  const b = held, p = candidate(b), click = press.far < 5 && performance.now() - press.t < 350;
-  if (click && press.head) { b.hat = ((b.hat ?? HATS) + 1) % (HATS + 1); puff(b.x, b.y - b.r, 8, 80); remark(b, b.hat === HATS ? T.bareHead : phrase(b, 'newHat')); }
+  const b = held, p = candidate(b), click = press.far < (mouse.touch ? 12 : 5) && performance.now() - press.t < (mouse.touch ? 600 : 350);   // a finger is never quite still
+  if (press.fresh) {
+    if (click) { held = press = snap = null; crumble(b); return store(); }   // only a tap on the snow: no crumbs left lying about
+    if (!skill) { skill = 1; lesson = 8; }
+  }
+  if (click && press.head) { b.hat = ((b.hat ?? HATS) + 1) % (HATS + 1); puff(b.x, b.y - b.r, 8, 80); if (skill === 2) skill = 3; remark(b, b.hat === HATS ? T.bareHead : phrase(b, 'newHat')); }
   held = press = snap = null;
   alone = Math.max(alone, 20);
   b.stay = time + 8;         // stays where it was put for a while
   b.thrown = !p && !click && !b.ground && loose(b) && Math.hypot(b.vx, b.vy) > THROW;
   b.flying = !p && !click && !!b.kid && !!chain(b).at(-1).look && (restY(b.x, b.r) - b.y > 50 || Math.hypot(b.vx, b.vy) > THROW);
   if (b.flying) remark(b, pick(T.tossed));
-  if (p) attach(b, p);
+  if (p) { attach(b, p); if (skill < 2 && !click) { skill = 2; lesson = 20; } }
   else if (click) b.vx = b.vy = 0;
   store();
 };
@@ -1738,14 +1777,19 @@ stage.addEventListener('pointerdown', e => {
   if (e.button || held || inControls(e)) return;
   track(e);
   const { x, y } = mouse;
-  let b = hit(x, y);
+  let b = hit(x, y), made = false;
   const head = !!b && !b.kid && !!(b.on || b.look);
   if (!b) {
-    if (!onSnow(x, y) || balls.length >= MAX_BALLS) return;
-    b = makeBall(x, 0, 7); b.y = restY(x, 7);
+    if (!onSnow(x, y)) return;
+    if (balls.length >= MAX_BALLS) {   // full: the smallest ball lying about makes room
+      const least = balls.filter(o => loose(o) && !o.work).sort((a, b) => a.r - b.r)[0];
+      if (!least) return;
+      crumble(least);
+    }
+    b = makeBall(x, 0, 7); b.y = restY(x, 7); made = true;
     balls.push(b); gather(b, 4); puff(x, surf(x), 5, 50);
   }
-  press = { id: e.pointerId, dx: b.x - x, dy: b.y - y, sx: x, sy: y, far: 0, t: performance.now(), head };
+  press = { id: e.pointerId, dx: b.x - x, dy: b.y - y, sx: x, sy: y, far: 0, t: performance.now(), head, fresh: made };
   detach(b);
   b.thrown = b.fell = b.flying = false; b.trip = null;
   held = b;
@@ -1761,7 +1805,9 @@ stage.addEventListener('pointermove', e => {
 stage.addEventListener('pointerleave', () => { if (!held) mouse.seen = false; });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(t, e => { 
   if (e.pointerType !== 'mouse') mouse.rest = time + 2.5;
-  if (held && e.pointerId === press.id) release();
+  if (!held || e.pointerId !== press.id) return;
+  if (t !== 'pointerup') held.vx = held.vy = 0;   // the system took the finger away: let go, don't throw
+  release();
 });
 stage.addEventListener('contextmenu', e => {
   if (inControls(e)) return;
@@ -1777,12 +1823,23 @@ $('clear').addEventListener('pointerenter', e => { if (e.pointerType === 'mouse'
 $('clear').addEventListener('pointerleave', spare);
 $('clear').addEventListener('focus', () => { if ($('clear').matches(':focus-visible')) frighten(); });
 $('clear').addEventListener('blur', spare);
-$('clear').addEventListener('click', () => { clearTimeout(resting); scare = null; release(); for (const b of [...balls]) crumble(b); store(); });
+let tapped = false, armed = 0;   // a finger has no hover, so the first tap only frightens them, and the second one within a few seconds clears the snow
+$('clear').addEventListener('pointerdown', e => { tapped = e.pointerType !== 'mouse'; });
+$('clear').addEventListener('click', () => {
+  if (tapped && balls.length && !armed) {
+    frighten(); tell(T.ui.again, false, $('clear'));
+    armed = setTimeout(() => { armed = 0; spare(); untell(); }, 4000);
+    return;
+  }
+  if (armed) untell();
+  clearTimeout(armed); armed = 0;
+  clearTimeout(resting); scare = null; release(); for (const b of [...balls]) crumble(b); store();
+});
 const mute = on => { sound = on; $('sound').setAttribute('aria-pressed', on); if (on) unlock(); else hush(); };
 $('sound').addEventListener('click', () => { mute(!sound); store(); });
 let telling = 0;
-const tell = (text, ok) => {     // a bubble right above the share button
-  const b = $('share').getBoundingClientRect(), s = stage.getBoundingClientRect(), right = Math.max(12, s.right - b.right - 14), t = $('told');
+const tell = (text, ok, at = $('share')) => {     // a bubble right above a button
+  const b = at.getBoundingClientRect(), s = stage.getBoundingClientRect(), right = Math.max(12, s.right - b.right - 14), t = $('told');
   t.textContent = ''; void t.offsetWidth; t.textContent = text;   // emptied first, so that it pops up again
   t.style.right = right + 'px'; t.style.maxWidth = s.width - right - 12 + 'px'; t.style.bottom = s.bottom - b.top + 14 + 'px';
   t.style.setProperty('--tail', s.right - b.right + b.width / 2 - 9 - right + 'px');
@@ -1825,12 +1882,16 @@ const start = d => {
   speak(saved?.lang);
   sound = saved?.sound !== false; $('sound').setAttribute('aria-pressed', sound);
   layout();
-  if (!load(saved)) fresh();
+  let ok = false;
+  try { ok = load(saved); } catch {}     // a broken save is no reason not to play
+  if (!ok) { fresh(); skill = 0; }
   showFall();
   snowfall(0);
   const ro = new ResizeObserver(layout); ro.observe(stage); ro.observe(card); ro.observe(document.querySelector('header'));   // the header grows when its font arrives
-  addEventListener('pagehide', store);
-  setInterval(store, 10000);
+  const keep = () => { if (!document.hidden) store(); };   // a forgotten tab must not overwrite what happened in another one
+  document.addEventListener('visibilitychange', () => { if (document.hidden) store(); });
+  addEventListener('pagehide', keep);
+  setInterval(keep, 10000);
   requestAnimationFrame(t => { last = t; frame(t); stage.classList.add('on'); $('tools').inert = false; $('wait').remove(); });
 };
 const hot = window.claude?.hot;
