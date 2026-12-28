@@ -18,6 +18,8 @@
 
 Якщо пів хвилини-хвилину нічого не чіпати, хтось гукне: «Нумо щедрувати!» Сніговики зійдуться докупи, візьмуть із неба зірки, вдягнуть хустки чи кучму й заспівають «Щедрика», а наступного разу — «Добрий вечір тобі, пане господарю». Коли їх багато, частина слухає, а потім плескає й дякує. Звук вмикається після першого клацання чи дотику, а вимкнути його можна кнопкою з гучномовцем.
 
+А час від часу хтось читає напам’ять зимовий вірш українського класика, і решта слухає, плескає й має що сказати.
+
 Приблизно кожен четвертий сніговик — із Закарпаття й говорить по-тамтешньому.
 
 Гра має українську (типово) та англійську мови й працює на комп’ютері, планшеті та телефоні.
@@ -39,6 +41,8 @@
 Музика — «Щедрик» Миколи Леонтовича (1877–1921) на народну мелодію, вона є суспільним надбанням. Тут звучить скорочений чотириголосий хор: його співає сам браузер, без запису. Слова сніговики вигадали свої.
 
 «Добрий вечір тобі, пане господарю» — народна колядка. Мелодія — за [нотами у Вікісховищі](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%B1%D1%80%D0%B8%D0%B9_%D0%B2%D0%B5%D1%87%D1%96%D1%80_%D1%82%D0%BE%D0%B1%D1%96,_%D0%BF%D0%B0%D0%BD%D0%B5_%D0%B3%D0%BE%D1%81%D0%BF%D0%BE%D0%B4%D0%B0%D1%80%D1%8E.GIF) (CC0), слова народні, нижні голоси написано для гри.
+
+Вірші — Леоніда Глібова (1827–1893), Якова Щоголева (1824–1898), Олени Пчілки (1849–1930) та Олександра Олеся (1878–1944), уривками й без змін у словах. Строк авторського права на них минув. Тексти звірено за [Освіта.UA](https://osvita.ua/school/literature/), [УкрЛібом](https://www.ukrlib.com.ua/) та іншими сайтами.
 
 Це неофіційний проєкт. Він не пов’язаний з Anthropic і не схвалений нею. Claude та Anthropic є торговельними марками Anthropic, PBC.
 
@@ -63,6 +67,8 @@ What do you think snowmen do when nobody is watching? A cozy snow game for kids 
 Every snowman is different. They watch the mouse or your finger, look at each other when it stops, greet, hug, joke, laugh, hop over for a visit, throw snowballs, clap, and say goodbye to anyone who falls off. A snowman left alone gets bored after a minute or so and rolls itself a friend. Hit one with a snowball, and now and then it throws one back, right into your screen.
 
 Leave them be for half a minute to a minute, and one will call the others to sing. They come together, take stars from the sky, put on flowered shawls (khustky) or a lambskin hat (kuchma), and sing Shchedryk, the Ukrainian song known in English as Carol of the Bells. Next time it is Deck the Halls, or in Ukrainian the carol Dobryi vechir tobi. In a big group some of them listen, then clap and say thanks. Sound starts after your first click or tap, and the speaker button turns it off.
+
+In Ukrainian, now and then one of them recites a winter poem by a Ukrainian classic, while the others listen, clap and comment.
 
 In Ukrainian, about one snowman in four comes from Zakarpattia and speaks its dialect.
 
@@ -98,6 +104,8 @@ The village, the sky and the moon come from a painting by [Olya Haydamaka](https
 The music is Shchedryk by Mykola Leontovych (1877–1921), based on a folk melody and in the public domain. The browser sings a shortened version of his four-part setting; there is no recording. The words are the snowmen's own, and the copyrighted English lyrics of Carol of the Bells are not used.
 
 The other two songs are traditional. Dobryi vechir tobi is a Ukrainian folk carol with its folk words, after [this score on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%B1%D1%80%D0%B8%D0%B9_%D0%B2%D0%B5%D1%87%D1%96%D1%80_%D1%82%D0%BE%D0%B1%D1%96,_%D0%BF%D0%B0%D0%BD%D0%B5_%D0%B3%D0%BE%D1%81%D0%BF%D0%BE%D0%B4%D0%B0%D1%80%D1%8E.GIF) (CC0). Deck the Halls is a Welsh tune first printed in 1794, sung here with mostly new words. The lower voices of both were written for this game.
+
+The poems, in Ukrainian only, are excerpts from Leonid Hlibov (1827–1893), Yakiv Shchoholiv (1824–1898), Olena Pchilka (1849–1930) and Oleksandr Oles (1878–1944), with no word changed. Their copyright has expired.
 
 This is an unofficial project, not affiliated with or endorsed by Anthropic. Claude and Anthropic are trademarks of Anthropic, PBC.
 
