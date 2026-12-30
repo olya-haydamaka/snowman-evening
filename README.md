@@ -14,13 +14,15 @@
 - **Кинути сніжку** — розігнай і відпусти: вона розіб’ється.
 - **Розсипати кулю** — клацни правою кнопкою миші.
 
-Усі сніговики різні. Вони стежать за мишкою чи пальцем, а коли ті завмирають, дивляться одне на одного, вітаються, обіймаються, жартують, стрибають у гості, регочуть, плещуть у долоні, кидаються сніжками й прощаються з тими, хто впав. Влуч у сніговика — і він, буває, кине сніжку просто в екран. А якщо сніговик лишається сам, то за хвилину-другу нудьгує і ліпить собі друга.
+Усі сніговики різні: кожен має своє ім’я і вдачу. Є жартуни, мрійники й буркотуни з добрим серцем. Вони стежать за мишкою чи пальцем, а коли ті завмирають, дивляться одне на одного, вітаються, обіймаються, стрибають у гості, плещуть у долоні й прощаються з тими, хто впав. Двоє побалакають про щось одне, жарт за жартом, а потім усі трохи помовчать і подивляться на зорі. Помічають вони й тебе: як котиш кулю, міняєш шапку чи повертаєшся після довгої перерви. Влуч у сніговика — і він, буває, кине сніжку просто в екран. А якщо сніговик лишається сам, то за хвилину-другу нудьгує і ліпить собі друга.
+
+Кожні кілька хвилин вони щось затівають: б’ються сніжками й миряться, бавляться в хованки чи в зіпсований телефон, загадують бажання, коли падає зірка, або хтось питає всіх по черзі.
 
 Якщо пів хвилини-хвилину нічого не чіпати, хтось гукне: «Нумо щедрувати!» Сніговики зійдуться докупи, візьмуть із неба зірки, вдягнуть хустки чи кучму й заспівають «Щедрика», а наступного разу — «Добрий вечір тобі, пане господарю». Коли їх багато, частина слухає, а потім плескає й дякує. Звук вмикається після першого клацання чи дотику, а вимкнути його можна кнопкою з гучномовцем.
 
-А час від часу хтось читає напам’ять зимовий вірш українського класика, і решта слухає, плескає й має що сказати. Після кожних трьох пісень хтось засумує й прочитає «Contra spem spero!» Лесі Українки. Тоді його обіймуть і втішать.
+А час від часу хтось читає напам’ять зимовий вірш українського класика, і решта слухає, плескає й має що сказати. Після кожних двох пісень хтось засумує й прочитає сумний вірш, наприклад «Contra spem spero!» Лесі Українки. Тоді його обіймуть і втішать.
 
-Приблизно кожен четвертий сніговик — із Закарпаття й говорить по-тамтешньому.
+Приблизно кожен п’ятий сніговик — із Закарпаття, ще кожен п’ятий — із Чернігівщини, і говорять вони по-тамтешньому.
 
 Гра має українську (типово) та англійську мови й працює на комп’ютері, планшеті та телефоні.
 
@@ -42,7 +44,7 @@
 
 «Добрий вечір тобі, пане господарю» — народна колядка. Мелодія — за [нотами у Вікісховищі](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%B1%D1%80%D0%B8%D0%B9_%D0%B2%D0%B5%D1%87%D1%96%D1%80_%D1%82%D0%BE%D0%B1%D1%96,_%D0%BF%D0%B0%D0%BD%D0%B5_%D0%B3%D0%BE%D1%81%D0%BF%D0%BE%D0%B4%D0%B0%D1%80%D1%8E.GIF) (CC0), слова народні, нижні голоси написано для гри.
 
-Вірші — Леоніда Глібова (1827–1893), Якова Щоголева (1824–1898), Олени Пчілки (1849–1930), Лесі Українки (1871–1913) та Олександра Олеся (1878–1944), уривками й без змін у словах. Строк авторського права на них минув. Тексти звірено за [Освіта.UA](https://osvita.ua/school/literature/), [УкрЛібом](https://www.ukrlib.com.ua/) та іншими сайтами.
+Вірші — Михайла Петренка (1817–1862), Якова Щоголева (1824–1898), Леоніда Глібова (1827–1893), Олени Пчілки (1849–1930), Лесі Українки (1871–1913) та Олександра Олеся (1878–1944), уривками й без змін у словах. Строк авторського права на них минув. Тексти звірено за [Освіта.UA](https://osvita.ua/school/literature/), [УкрЛібом](https://www.ukrlib.com.ua/) та іншими сайтами. Мирилка «Мир-миром» і лічилка «Котилася торба» — дитячий фольклор.
 
 Це неофіційний проєкт. Він не пов’язаний з Anthropic і не схвалений нею. Claude та Anthropic є торговельними марками Anthropic, PBC.
 
@@ -64,13 +66,15 @@ What do you think snowmen do when nobody is watching? A cozy snow game for kids 
 - **Throw a snowball**: fling it and let go, and it bursts.
 - **Crumble a ball**: right-click it.
 
-Every snowman is different. They watch the mouse or your finger, look at each other when it stops, greet, hug, joke, laugh, hop over for a visit, throw snowballs, clap, and say goodbye to anyone who falls off. A snowman left alone gets bored after a minute or so and rolls itself a friend. Hit one with a snowball, and now and then it throws one back, right into your screen.
+Every snowman is different, with a name and a character of its own: there are jokers, dreamers, and grumblers with a kind heart. They watch the mouse or your finger, look at each other when it stops, greet, hug, hop over for a visit, clap, and say goodbye to anyone who falls off. Two of them chat about one thing, joke after joke, and then everybody is quiet for a while and looks at the stars. They notice you too: when you roll a ball, change a hat or come back after a long time. A snowman left alone gets bored after a minute or so and rolls itself a friend. Hit one with a snowball, and now and then it throws one back, right into your screen.
+
+Every few minutes they start something together: a snowball fight that ends in peace, hide-and-seek, a whisper game, wishes on a shooting star, or a question to everybody.
 
 Leave them be for half a minute to a minute, and one will call the others to sing. They come together, take stars from the sky, put on flowered shawls (khustky) or a lambskin hat (kuchma), and sing Shchedryk, the Ukrainian song known in English as Carol of the Bells. Next time it is Deck the Halls, or in Ukrainian the carol Dobryi vechir tobi. In a big group some of them listen, then clap and say thanks. Sound starts after your first click or tap, and the speaker button turns it off.
 
-In Ukrainian, now and then one of them recites a winter poem by a Ukrainian classic, while the others listen, clap and comment. After every three songs one feels sad and recites *Contra spem spero!* by Lesia Ukrainka, and the others hug and comfort them.
+In Ukrainian, now and then one of them recites a winter poem by a Ukrainian classic, while the others listen, clap and comment. After every two songs one feels sad and recites a sad poem, such as *Contra spem spero!* by Lesia Ukrainka, and the others hug and comfort them.
 
-In Ukrainian, about one snowman in four comes from Zakarpattia and speaks its dialect.
+In Ukrainian, about one snowman in five comes from Zakarpattia and one in five from the Chernihiv region, and they speak the way people do there.
 
 The game speaks Ukrainian (default) and English, and works on computers, tablets and phones.
 
@@ -107,7 +111,7 @@ The music is Shchedryk by Mykola Leontovych (1877–1921), based on a folk melod
 
 The other two songs are traditional. Dobryi vechir tobi is a Ukrainian folk carol with its folk words, after [this score on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%B1%D1%80%D0%B8%D0%B9_%D0%B2%D0%B5%D1%87%D1%96%D1%80_%D1%82%D0%BE%D0%B1%D1%96,_%D0%BF%D0%B0%D0%BD%D0%B5_%D0%B3%D0%BE%D1%81%D0%BF%D0%BE%D0%B4%D0%B0%D1%80%D1%8E.GIF) (CC0). Deck the Halls is a Welsh tune first printed in 1794, sung here with mostly new words. The lower voices of both were written for this game.
 
-The poems, in Ukrainian only, are excerpts from Leonid Hlibov (1827–1893), Yakiv Shchoholiv (1824–1898), Olena Pchilka (1849–1930), Lesia Ukrainka (1871–1913) and Oleksandr Oles (1878–1944), with no word changed. Their copyright has expired.
+The poems, in Ukrainian only, are excerpts from Mykhailo Petrenko (1817–1862), Yakiv Shchoholiv (1824–1898), Leonid Hlibov (1827–1893), Olena Pchilka (1849–1930), Lesia Ukrainka (1871–1913) and Oleksandr Oles (1878–1944), with no word changed. Their copyright has expired. The two Ukrainian game rhymes, and One potato, two potato, are children's folklore.
 
 This is an unofficial project, not affiliated with or endorsed by Anthropic. Claude and Anthropic are trademarks of Anthropic, PBC.
 
