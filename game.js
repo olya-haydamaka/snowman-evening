@@ -96,6 +96,10 @@ const relax = () => {       // steep banks slump sideways
     if (Math.abs(bend) > 0.25) { const m = bend * 0.12; h[i] -= m; h[i - 1] += m / 2; h[i + 1] += m / 2; }
   }
 };
+const cover = (b, dx) => {  // a head taken off does not grow; rolled all the way round, its face and hat are under the snow, and it is a snowball like any other
+  if ((b.turned += Math.abs(dx) / b.r) < TAU) return;
+  b.look = b.hat = null; b.turned = 0; puff(b.x, b.y, 22, 130);
+};
 const gather = (b, dx) => { // rolling picks up the snow under the ball
   const half = Math.max(8, b.r * 0.6), take = clamp(Math.abs(dx) / half, 0, 1) * 0.8;
   const a = Math.max(0, Math.floor((b.x - half - L) / CELL)), z = Math.min(h.length - 1, Math.floor((b.x + half - L) / CELL));
@@ -110,7 +114,7 @@ const gather = (b, dx) => { // rolling picks up the snow under the ball
 // ---- Snowballs and stacks -------------------------------------------------
 const makeBall = (x, y, r, hat = null, seed = Math.random() * 100) =>
   ({ x, y, r, hat, seed, vx: 0, vy: 0, a: 0, on: null, kid: null, ground: false, hop: 0,
-    id: ids++, look: null, tx: 0, ty: 0, act: null, lean: 0, thrown: false, broken: false, carry: null, spot: null, aloft: false, fell: false, trip: null, came: -99, stay: 0, stuck: 0, flying: false, work: false });
+    id: ids++, look: null, tx: 0, ty: 0, act: null, lean: 0, thrown: false, broken: false, carry: null, spot: null, aloft: false, fell: false, trip: null, came: -99, stay: 0, stuck: 0, flying: false, work: false, turned: 0 });
 const chain = b => { while (b.on) b = b.on; const c = []; for (; b; b = b.kid) c.push(b); return c; };
 const slotY = (p, b) => p.y - (p.r + b.r) * OVERLAP;
 const fits = (b, p) => !p.kid && b.r <= p.r * TOP_HEAVY;
@@ -120,7 +124,7 @@ const puff = (x, y, n, power) => {
   for (let i = 0; i < n; i++) bits.push({ x, y, vx: rnd(-1, 1) * power, vy: rnd(-1.1, 0.1) * power, r: rnd(1, 3.2), t: rnd(0.4, 0.9) });
 };
 const attach = (b, p) => {
-  b.on = p; p.kid = b; b.vx = b.vy = 0; b.ground = false; chain(b)[0].bare = 0;
+  b.on = p; p.kid = b; b.vx = b.vy = b.turned = 0; b.ground = false; chain(b)[0].bare = 0;
   const all = chain(b), head = all[all.length - 1];
   if (p.look && !head.look) { head.look = p.look; p.look = null; }
   if (p.hat !== null && head.hat === null) { head.hat = p.hat; p.hat = null; }
@@ -1264,6 +1268,7 @@ const panic = (dt, men) => {
 };
 
 const socialize = dt => {
+  for (const b of balls) if (b.kid && !b.on && b !== held) b.look = b.hat = null;   // the lowest ball is a belly, even if it was a head before: a face hidden there would come back without a body
   const unfinished = project && project.parts.length < 3 ? project.parts : [];   // no face before the head is on
   if (!held) for (const b of balls) if (b.on && !b.kid && !b.look && !unfinished.includes(b) && !(chain(b)[0].bare > time)) {
     b.look = newLook();
@@ -1564,7 +1569,7 @@ const step = dt => {
         const gy = restY(b.x, b.r);
         if (b.y >= gy - 1) {
           b.ground = true;
-          if (!b.kid) gather(b, b.x - ox);
+          if (!b.kid) (b.look ? cover : gather)(b, b.x - ox);
           b.y = restY(b.x, b.r);
           b.a += (b.x - ox) / b.r;
         }
@@ -1761,6 +1766,7 @@ const drawLimb = (sx, sy, hx, hy, r, look, bow, out = 0) => {   // bow: how far 
 };
 // Arms are drawn in three layers: 'under' every snowman, at the 'back' of their own body, or in 'front' of everyone.
 const drawArms = (c, layer) => {
+  if (c.length < 2) return;   // a head on its own has none
   const head = c[c.length - 1], body = c[c.length - 2], r = body.r, act = c[0].act;
   for (const s of [-1, 1]) {
     let sx = body.x + s * r * 0.8, own = 'back', out = 0;
@@ -2383,7 +2389,7 @@ const settle = () => {      // put every stack straight onto the snow
   }
 };
 const save = () => ({
-  v: 3, last: [lastLook, lastHat],
+  v: 4, last: [lastLook, lastHat],
   h: Array.from(h, v => Math.round(v * 10) / 10), fall, lang, sound, turn, told, wept, skill, recent, played, greeted, at: Date.now(),
   b: balls.map(b => [((b.carry?.home.x ?? b.trip?.to ?? b.x) - L) / (R - L), b.r, b.hat, b.seed, balls.indexOf(b.on), b.look]),
 });
@@ -2396,6 +2402,7 @@ const load = d => {
     const look = d.b[i][5];
     if (look) { b.look = {}; for (const f in FEATURES) b.look[f] = clamp((look[f] ?? (f === 'talk' ? Math.floor(Math.random() * KINDS.length) : f === 'name' ? choose(FEATURES.name, [...balls.map(o => o.look?.name), ...d.b.map(o => o[5]?.name)], null) : 0)) | 0, 0, FEATURES[f] - 1); }
     if (!d.v && b.hat === 4) b.hat = HATS;   // older saves had four hats, and 4 meant none
+    if (!(d.v > 3) && loose(b)) b.look = b.hat = null;   // and there may be faces without a body in them
   });
   [lastLook, lastHat] = d.last ?? [null, null];
   if (d.v > 2 && FALL[d.fall]) fall = d.fall;   // older saves only remember the old default
@@ -2503,7 +2510,7 @@ const release = () => {
   else if (click) b.vx = b.vy = 0;
   held = press = snap = null;
   const c = chain(b);
-  if (body && c[0] !== body && b.look && !b.kid) body.bare = time + 2.8;   // the old body gets a new face, but not in the same moment
+  if (body && c[0] !== body && !b.kid) body.bare = time + 2.8;   // the old body gets a new face, but not in the same moment
   if (p && said && b.look && !b.kid && (c[0] === body || (c.length > 2 && dressed))) {   // a head has a body again
     remarks = remarks.filter(r => r.say !== T.headless.friend);
     if (!showing()) remark(b, body && c[0] !== body && tall(c) > before * 1.04 ? T.headless.taller : pick(T.headless.back), 0.2);
