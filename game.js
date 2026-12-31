@@ -1709,11 +1709,10 @@ const drawFace = (b, look, act) => {
   }
   const scared = act?.kind === 'scared' ? act.e : 0, wide = 1 + 0.35 * scared;   // big eyes
   const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look) || (['laugh', 'yawn', 'groan', 'giggle', 'seek', 'freeze', 'wish', 'shut', 'sneeze'].includes(act?.kind) && act.e > 0.5), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : 1;
-  const sad = act?.sad ? act.sad * act.e : 0, cross = look.talk === 2 && act?.say && ['talk', 'hips', 'point'].includes(act.kind) ? act.sayE ?? act.e : 0;   // a grumbler frowns while he grumbles
+  const sad = act?.sad ? act.sad * act.e : 0;
   for (const s of [-1, 1]) {
     const p = at(s * 0.31, -0.16);
     if (sad > 0.2) { const a = at(s * 0.17, -0.5 - 0.1 * sad), b = at(s * 0.47, -0.42 + 0.02 * sad); line(coal, Math.max(1.2, r * 0.055), [a.x, a.y], [b.x, b.y]); }   // brows
-    if (cross > 0.2) { const a = at(s * 0.13, -0.38), b = at(s * 0.47, -0.42 - 0.1 * cross); line(coal, Math.max(1.2, r * 0.06), [a.x, a.y], [b.x, b.y]); }
     if (shut) {             // eyes closed, smiling
       g.strokeStyle = coal; g.lineWidth = Math.max(1.4, r * 0.07); g.lineCap = 'round';
       g.beginPath(); g.ellipse(p.x, p.y + r * 0.05, r * 0.13 * p.k, r * 0.12, 0, Math.PI, TAU); g.stroke();
