@@ -311,8 +311,8 @@ const whirl = () => {        // fast circles with the pointer make everybody diz
   spin = { x: mouse.x, y: mouse.y, a, at: time, sum: Math.abs(by) > 2 ? 0 : spin.sum * Math.exp((spin.at - time) / 2) + by };   // to and fro is not a circle
   if (Math.abs(spin.sum) < 2 * TAU || time - dizzied < 14) return;
   spin.sum = 0; dizzied = time;
-  if (held?.kid && chain(held).at(-1).look) remark(held, pick(T.dizzy), 0, 'dizzy').over = true;
-  else stir('dizzy', 3.8, shuffled(T.dizzy).slice(0, 2));
+  if (held?.kid && chain(held).at(-1).look) remark(held, pick(T.dizzy), 0, 'dizzy', chain(held).at(-1)).over = true;
+  else stir('dizzy', 3.8, shuffled(T.dizzy).slice(0, 2), { look: b => b });
 };
 // The stars are little bells: each has its own note, higher from left to right, so that a tune can be played. The moon is a big one.
 const TONES = ['C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'B5', 'C6', 'D6', 'E6', 'F6', 'G6'];
@@ -1840,9 +1840,9 @@ const drawArms = (c, layer) => {
       } else if (act.kind === 'point') {   // at somebody, or up at the sky; the other hand on the hip
         if (s === act.dir) { const o = act.look ?? chain(act.other).at(-1), a = Math.atan2(clamp((o.y - sy) / (Math.abs(o.x - sx) || 1), -1.6, 0.3), 1); tx = sx + s * Math.cos(a) * r * 1.1; ty = sy + Math.sin(a) * r * 1.1; bow = 0; }
         else { own = 'front'; tx = body.x + s * r * 0.7; ty = body.y + r * 0.4; out = s * 1.15 * act.e; bow = 0.1; }
-      } else if (act.kind === 'gale') {    // one hand holds the hat, and the wind pulls at the other arm
-        if (s === act.dir) { own = 'front'; tx = head.x + s * head.r * 0.82; ty = head.y - head.r * 0.58; bow = -0.3 * act.e; out = s * 0.75 * act.e; }
-        else { const a = -0.42 + (calm ? 0 : Math.sin(act.t * 9 + body.seed) * 0.09); tx = sx + s * Math.cos(a) * r * 1.05; ty = sy + Math.sin(a) * r * 1.05; bow = 0; }
+      } else if (act.kind === 'gale') {    // one hand holds the hat from behind, clear of the face, and the other one pushes against the wind
+        if (s !== act.dir) { own = 'front'; tx = head.x + s * head.r * 0.84; ty = head.y - head.r * 0.6; bow = -0.1 * act.e; out = s * 0.5 * act.e; }
+        else { const a = 0.1 + (calm ? 0 : Math.sin(act.t * 9 + body.seed) * 0.08); tx = sx + s * Math.cos(a) * r * 0.95; ty = sy + Math.sin(a) * r * 0.95; }
       } else if (act.kind === 'balance') { // arms wide, like on a tightrope
         const a = -0.08 + (calm ? 0 : Math.sin(act.t * 5) * 0.28 * s); tx = sx + s * Math.cos(a) * r * 1.1; ty = sy + Math.sin(a) * r * 1.1; bow = 0;
       } else if (act.kind === 'dizzy') {   // a hand on the head, the other one looks for something to hold on to
@@ -1878,7 +1878,7 @@ const drawArms = (c, layer) => {
         if (act.kind === 'tip') { tx = head.x + s * head.r * 0.78; ty = head.y - head.r * (0.62 + 0.4 * act.e); }
         else { const a = -1 + (calm ? 0 : Math.sin(act.t * 11) * 0.38); tx = sx + s * Math.cos(a) * r; ty = sy + Math.sin(a) * r; }
       }
-      const far = Math.hypot(tx - sx, ty - sy), most = r * (s === act.dir && !['scared', 'seek', 'visor', 'ear', 'gale', 'dizzy'].includes(act.kind) ? 1.3 : 1.6);   // arms do not stretch
+      const far = Math.hypot(tx - sx, ty - sy), most = r * (['gale', 'dizzy'].includes(act.kind) ? 2.05 : s === act.dir && !['scared', 'seek', 'visor', 'ear'].includes(act.kind) ? 1.3 : 1.6);   // arms do not stretch
       if ((own === 'front' || act.big) && far > most) { tx = sx + (tx - sx) * most / far; ty = sy + (ty - sy) * most / far; }
       if (own === 'front') sx += s * r * 0.18 * (1 - act.e);   // comes round the edge of the body, without a jump
       hx += (tx - hx) * act.e; hy += (ty - hy) * act.e;
@@ -1938,7 +1938,7 @@ const drawFace = (b, look, act) => {
     for (const s of [-1, 1]) { const p = at(s * 0.54, 0.2); oval(p.x, p.y, r * 0.15 * p.k, r * 0.1); }
   }
   const scared = act?.kind === 'scared' ? act.e : 0, wide = 1 + 0.35 * (act?.kind === 'balance' ? act.e : scared);   // big eyes
-  const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look) || (['laugh', 'yawn', 'groan', 'giggle', 'seek', 'freeze', 'wish', 'shut', 'sneeze'].includes(act?.kind) && act.e > 0.5), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : act?.kind === 'gale' ? 1 - 0.55 * act.e : 1;   // the wind blows into their eyes
+  const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look) || (['laugh', 'yawn', 'groan', 'giggle', 'seek', 'freeze', 'wish', 'shut', 'sneeze'].includes(act?.kind) && act.e > 0.5) || (act?.kind === 'gale' && act.e > 0.5 && !calm && Math.sin(act.t * 2.6 + b.seed) > 0.2), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : 1;
   const dizzy = act?.kind === 'dizzy' && act.e > 0.4
   const sad = act?.sad ? act.sad * act.e : 0;
   for (const s of [-1, 1]) {
