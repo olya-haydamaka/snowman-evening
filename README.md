@@ -22,7 +22,7 @@
 
 А час від часу хтось читає напам’ять зимовий вірш українського класика, і решта слухає, плескає й має що сказати. Після кожних двох пісень хтось засумує й прочитає сумний вірш, наприклад «Contra spem spero!» Лесі Українки. Тоді його обіймуть і втішать.
 
-А 31 грудня опівночі, якщо гра відкрита, сніговики разом рахують останні десять секунд року, вітають усіх із Новим роком і обіймаються, а із зірок сиплються іскри. Хто відкриє гру аж першого січня, теж побачить свято, тільки без відліку.
+А 31 грудня опівночі, якщо гра відкрита, сніговики разом рахують останні десять секунд року, вітають усіх із Новим роком і обіймаються, а із зірок сиплються іскри. Щоб ніхто цього не проґавив, останні десять хвилин року екран сам не гасне. Хто відкриє гру аж першого січня, теж побачить свято, тільки без відліку.
 
 Приблизно кожен п’ятий сніговик — із Закарпаття, ще кожен п’ятий — із Чернігівщини, і говорять вони по-тамтешньому.
 
@@ -76,7 +76,7 @@ Leave them be for half a minute to a minute, and one will call the others to sin
 
 In Ukrainian, now and then one of them recites a winter poem by a Ukrainian classic, while the others listen, clap and comment. After every two songs one feels sad and recites a sad poem, such as *Contra spem spero!* by Lesia Ukrainka, and the others hug and comfort them.
 
-On 31 December, if the game is open at midnight, the snowmen count down the last ten seconds of the year together, wish everybody a happy New Year and hug, while sparks fall from the stars. Whoever opens the game only on the first of January gets the celebration too, just without the countdown.
+On 31 December, if the game is open at midnight, the snowmen count down the last ten seconds of the year together, wish everybody a happy New Year and hug, while sparks fall from the stars. So that nobody misses it, the screen stays on for the last ten minutes of the year. Whoever opens the game only on the first of January gets the celebration too, just without the countdown.
 
 In Ukrainian, about one snowman in five comes from Zakarpattia and one in five from the Chernihiv region, and they speak the way people do there.
 

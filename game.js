@@ -1099,13 +1099,24 @@ const EVE = 17, SHOWER = 16;               // seconds: they come together so lon
 let greeted = 0, shower = null, sparks = [], broken = false;   // greeted: the last new year they have welcomed; broken: they could not do it, so the title and the stars carry on alone
 const toMidnight = () => {                 // seconds until the new year; below zero on its first day until they have welcomed it
   const d = new Date(), y = d.getFullYear(), day = `${d.getMonth() + 1}/${d.getDate()}`;
-  return day === '12/31' ? (new Date(y + 1, 0, 1) - d) / 1000 : day === '1/1' && greeted !== y ? (new Date(y, 0, 1) - d) / 1000 : Infinity;
+  if (day === '12/31') { greeted = 0; return (new Date(y + 1, 0, 1) - d) / 1000; }   // another one is coming, even if somebody has already tried it out by changing the clock
+  return day === '1/1' && greeted !== y ? (new Date(y, 0, 1) - d) / 1000 : Infinity;
 };
 const welcome = () => {
   greeted = new Date().getFullYear(); shower = { t: 0, next: 0, from: null };
   [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => bell(hz, 0.15, i * 0.12));
   turn = Math.ceil(turn / T.songs.length) * T.songs.length; wept = turn; muse = Math.max(muse, 60);   // the first song of the year is «Щедрик», and nobody is sad for a while
   store();
+};
+let lamp = null, asking = false;
+const keepLit = async () => {              // the screen stays on while they wait: for the last ten minutes of the year and the first two of the next one
+  const now = Date.now(), near = new Date(now + 6e5).getFullYear() > new Date(now - 12e4).getFullYear();
+  if (!near) { lamp?.release(); lamp = null; }
+  else if (!document.hidden && !asking && (!lamp || lamp.released)) {
+    asking = true;
+    try { lamp = await navigator.wakeLock.request('screen'); } catch {}   // some browsers have no such thing, others allow it only after a tap
+    asking = false;
+  }
 };
 const sprinkle = s => {                    // a star lets go of its sparks
   const color = pick(['#ffe7a0', '#ffd866', '#ffd866', '#ffb9a6', '#a6e6dc', '#bccaff']), n = W < 500 ? 30 : 44, far = clamp(Math.min(W, H) * 0.5, 190, 420), on = calm ? 0.45 : 0;
@@ -2459,6 +2470,7 @@ const start = d => {
   document.addEventListener('visibilitychange', () => { if (document.hidden) store(); });
   addEventListener('pagehide', keep);
   setInterval(keep, 10000);
+  setInterval(keepLit, 5000); stage.addEventListener('pointerup', keepLit);
   requestAnimationFrame(t => { last = t; frame(t); stage.classList.add('on'); $('tools').inert = false; $('wait').remove(); });
 };
 const hot = window.claude?.hot;
