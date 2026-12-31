@@ -120,7 +120,7 @@ const puff = (x, y, n, power) => {
   for (let i = 0; i < n; i++) bits.push({ x, y, vx: rnd(-1, 1) * power, vy: rnd(-1.1, 0.1) * power, r: rnd(1, 3.2), t: rnd(0.4, 0.9) });
 };
 const attach = (b, p) => {
-  b.on = p; p.kid = b; b.vx = b.vy = 0; b.ground = false;
+  b.on = p; p.kid = b; b.vx = b.vy = 0; b.ground = false; chain(b)[0].bare = 0;
   const all = chain(b), head = all[all.length - 1];
   if (p.look && !head.look) { head.look = p.look; p.look = null; }
   if (p.hat !== null && head.hat === null) { head.hat = p.hat; p.hat = null; }
@@ -254,8 +254,9 @@ let skill = 3, lesson = 10, lessons = 0;   // what the player can do: 0 nothing 
 let alone = rnd(...LONELY), project = null;   // time until a single snowman gets bored, and the friend it is making
 
 const remark = (b, say, wait = 0, how = 'talk', look = null) => { // one snowman comments on something that just happened; without words it is only a gesture
-  const head = chain(b).at(-1);
-  remarks = [...remarks.filter(r => r.head !== head), { head, say, how, look, t: -wait, len: (how === 'talk' ? 1.5 : 2.2) + say.length * 0.04 }];
+  const head = chain(b).at(-1), r = { head, say, how, look, t: -wait, len: (how === 'talk' ? 1.5 : 2.2) + say.length * 0.04 };
+  remarks = [...remarks.filter(r => r.head !== head), r];
+  return r;
 };
 let noticed = -99;         // when they last had a word about what the player is doing
 const notes = (b, key, wait = 0) => {      // not all the time, or it would get on one's nerves
@@ -263,6 +264,24 @@ const notes = (b, key, wait = 0) => {      // not all the time, or it would get 
   noticed = time; remark(b, word(T.child[key], b), wait);
 };
 const nearest = (o, men = snowmen()) => men.filter(c => !c.includes(o) && c[0] !== chain(o)[0]).sort((a, b) => Math.abs(a[0].x - o.x) - Math.abs(b[0].x - o.x))[0]?.[0];
+const showing = () => carol || poem || scene || scare;   // then nobody else says a word
+let tickled = null, giggled = -99, laughed = -99, lastLost = -99, reply = null;   // who was tickled last; when somebody said that it tickles, when a neighbour asked for it too, when a head was taken off; the last answer to the sound button
+const tickle = b => {
+  const root = chain(b)[0], head = chain(b).at(-1), now = remarks.find(r => r.head === head && r.over), grumpy = kind(head) === 'grumbler';
+  puff(b.x, b.y - b.r * 0.5, 4, 60);
+  if (project?.man === root) return;
+  if (!calm && root.ground && !root.trip) root.hop = 1;
+  if (showing()) return;
+  const on = tickled?.head === head && time - tickled.at < 12 ? tickled : { head, n: 0, from: -9 }, first = !on.n++;
+  tickled = on; on.at = time;
+  if (now && now.t < now.len - 0.4 && time - on.from < (now.how === 'laugh' ? 2.4 : 0.8)) { now.t = Math.min(now.t, 0.6); return; }   // still at it
+  on.from = time;
+  const list = grumpy ? first ? [T.tickle.grumbler] : T.kinds.grumbler.caved : first && time - giggled > 25 ? [T.tickle.ha] : T.laugh;
+  if (list[0] === T.tickle.ha) giggled = time;
+  remark(head, pick(list.filter(l => l !== now?.say)), 0, grumpy && first ? 'hips' : 'laugh').over = true;
+  const near = nearest(root);
+  if (first && near && Math.abs(near.x - root.x) < 420 && time - laughed > 40) { laughed = time; remark(near, T.tickle.me, 1.6, 'wave', head); }
+};
 const introduce = (head, lines) => {   // the first words of a new snowman, and the nearest one answers
   lastBorn = time;
   const say = word(lines, head), name = called(head)?.[0], near = nearest(head), begun = chain(head).length === 2;
@@ -626,7 +645,7 @@ const perform = (dt, men) => {
   if (on > -0.3 && t < k.end) singNotes(k.tune, on); else if (t >= k.end) lastCarol = time;
   const words = root => {
     const l = k.says.find(l => t >= l.at && t < l.at + l.len && (l.who ?? k.singers[l.line * each < join ? 0 : l.line % k.singers.length].root) === root);
-    return l ? { say: l.text, sayE: smooth(Math.min(t - l.at, l.at + l.len - t) / 0.2) } : { say: null, sayE: 0 };
+    return l ? { say: l.text, sayE: smooth(Math.min(t - l.at, l.at + l.len - t) / 0.2), soft: singing && !sound } : { say: null, sayE: 0 };   // without the sound they sing in a whisper
   };
   const bar = Math.floor(on / BAR), part = on / BAR % 1, note = beats.findLast(n => part >= n) ?? 0;
   const sway = calm ? 0 : Math.sin(on / BAR * Math.PI);
@@ -726,14 +745,18 @@ const voice = (ctx, out, n, at) => {       // a soft «oo» with a little bell o
   bell.frequency.value = n.hz * 2; ring.gain.setValueAtTime(0, at); ring.gain.linearRampToValueAtTime(0.035, at + 0.008); ring.gain.setTargetAtTime(0, at + 0.01, 0.18);
   bell.connect(ring).connect(pan); bell.start(at); bell.stop(at + 1.2);
 };
+const chime = () => { if (!chimes) { chimes = ear.createGain(); chimes.connect(ear.destination); } return chimes; };
+const SCALE = [0.95, 0.38];                 // do, re, mi: seconds until the first note, and from one to the next
+const scale = (wait = SCALE[0]) => {       // so that the child hears that the sound is on
+  if (sound && ear) ['C5', 'D5', 'E5'].forEach((name, i) => voice(ear, chime(), { v: { pan: 0, gain: 1.2, lead: true }, len: SCALE[1], hz: pitch(name) }, ear.currentTime + wait + i * SCALE[1]));
+};
 const bell = (hz, loud = 0.1, wait = 0) => {   // a single one, for a star or for the last seconds of the year
   if (!sound || ear?.state !== 'running') return;
-  if (!chimes) { chimes = ear.createGain(); chimes.connect(ear.destination); }
-  const at = ear.currentTime + wait;
+  const at = ear.currentTime + wait, out = chime();
   for (const [k, much, fade] of [[1, 1, 0.45], [2, 0.4, 0.26], [3, 0.14, 0.15], [4.2, 0.07, 0.09]]) {
     const o = ear.createOscillator(), gain = ear.createGain();
     o.frequency.value = hz * k; gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(loud * much, at + 0.006); gain.gain.setTargetAtTime(0, at + 0.012, fade);
-    o.connect(gain).connect(chimes); o.start(at); o.stop(at + fade * 7);
+    o.connect(gain).connect(out); o.start(at); o.stop(at + fade * 7);
   }
 };
 const singNotes = ({ notes: NOTES }, t) => {   // t: seconds since the first note; plays whatever comes next
@@ -1187,7 +1210,7 @@ const panic = (dt, men) => {
 
 const socialize = dt => {
   const unfinished = project && project.parts.length < 3 ? project.parts : [];   // no face before the head is on
-  if (!held) for (const b of balls) if (b.on && !b.kid && !b.look && !unfinished.includes(b)) {
+  if (!held) for (const b of balls) if (b.on && !b.kid && !b.look && !unfinished.includes(b) && !(chain(b)[0].bare > time)) {
     b.look = newLook();
     if (chain(b).length === 2) introduce(b, T.face);
   }
@@ -1360,7 +1383,11 @@ const socialize = dt => {
 
   if (held && press.far > 40 && !press.said) {
     press.said = true;
-    if (held.kid && chain(held).at(-1).look) remark(held, pick(T.lifted));
+    if (held.look && !held.kid && press.body) {   // a head without its body; it does not talk while the others sing or recite
+      const first = time - lastLost > 30, near = first && !chain(press.body).at(-1).look && nearest(press.body, men);
+      if (!showing()) { lastLost = time; remark(held, first ? T.headless.head : pick(T.lifted)); }
+      if (near && !showing()) remark(near, T.headless.friend, 1.8, 'point', press.body);
+    } else if (held.kid && chain(held).at(-1).look) remark(held, pick(T.lifted));
   }
   if (held && press.fresh && !press.noted && held.ground && press.far > 90 && held.r > maxR() * 0.3) {   // a new ball is growing
     press.noted = true;
@@ -1400,10 +1427,13 @@ const socialize = dt => {
   remarks = remarks.filter(r => (r.t += dt) < r.len && balls.includes(r.head));
   for (const r of remarks) {
     const root = chain(r.head)[0], sayE = smooth(Math.min(r.t, r.len - r.t) / 0.25);
-    if (r.t < 0 || !r.head.look || root.act?.say) continue;
-    if (root.act) Object.assign(root.act, { say: r.say, sayE });
+    const over = r.over && !['hug', 'lift', 'pat', 'fall', 'hop', 'work', 'throw'].includes(root.act?.kind);   // whoever has his hands full only says it
+    if (r.t < 0 || !r.head.look || (root.act?.say && !r.over)) continue;
+    if (root.act && !over) Object.assign(root.act, { say: r.say, sayE, soft: r.soft });
     else {
-      const dir = r.look && r.look !== r.head ? Math.sign(r.look.x - r.head.x) || 1 : r.head.seed % 2 < 1 ? -1 : 1, act = root.act = { kind: r.how, t: r.t, dir, e: sayE, sayE, say: r.say, look: r.look };
+      const dir = r.look && r.look !== r.head ? Math.sign(r.look.x - r.head.x) || 1 : r.head.seed % 2 < 1 ? -1 : 1, act = root.act = { kind: r.how, t: r.t, dir, e: sayE, sayE, say: r.say, look: r.look, soft: r.soft, up: 1 };
+      const note = Math.floor((r.t - SCALE[0]) / SCALE[1]);
+      if (r.how === 'recite' && !calm && note >= 0 && note < 3 && note !== r.note) { r.note = note; hum.push({ x: r.head.x - dir * r.head.r * 1.4, y: r.head.y - r.head.r, t: 0, p: rnd(0, TAU), two: note > 1 }); }
       if (r.how === 'flake') act.look = { x: r.head.x + dir * 60, y: r.head.y - 40 + Math.min(1, r.t / 1.2) * 45 };   // follows it down
       if (r.how === 'laugh') for (const b of chain(root)) if (b.on) b.lean = shake(b) * sayE;
     }
@@ -2329,14 +2359,36 @@ const track = e => {
   mouse.touch = e.pointerType !== 'mouse'; mouse.rest = Infinity;
 };
 const inControls = e => e.target.closest('button, fieldset, select, a');
+const slip = () => mouse.touch ? 12 : 5, brief = () => mouse.touch ? 0.6 : 0.35;   // how far and how long a pointer may stay on a ball and still only tap it; a finger is never quite still
+const grab = () => {         // only now is the ball in the hand: a mere tap takes nobody out of a song or a talk
+  const { b } = press, c = chain(b);
+  if (!balls.includes(b)) { press = null; return; }
+  press.body = b.on && c[0]; press.tall = tall(c);
+  detach(b);
+  b.thrown = b.fell = b.flying = false; b.trip = null;
+  held = b;
+};
+const tap = b => {           // on the head: the next hat; on the belly: it tickles
+  const c = chain(b), head = c.at(-1);
+  c[0].stay = Math.max(c[0].stay, time + 8);
+  if (b !== head) { if (head.look) tickle(b); return; }
+  if (!b.on && !b.look) return;
+  if (carol?.singers.some(s => s.root === c[0])) { if (!calm && c[0].ground) c[0].hop = 1; return; }   // dressed for the song
+  b.hat = ((b.hat ?? HATS) + 1) % (HATS + 1); puff(b.x, b.y - b.r, 8, 80);
+  if (skill === 2) skill = 3;
+  if (showing()) return;
+  remark(b, b.hat === HATS ? T.bareHead : phrase(b, 'newHat'));
+  if (b.hat < HATS && Math.random() < 0.5) notes(nearest(b), 'hat', 2);
+};
 const release = () => {
-  if (!held) return;
-  const b = held, p = candidate(b), click = press.far < (mouse.touch ? 12 : 5) && performance.now() - press.t < (mouse.touch ? 600 : 350);   // a finger is never quite still
+  if (!press) return;
+  const { b, body, said } = press, click = press.far < slip() && performance.now() - press.t < brief() * 1000;
+  if (!held) { press = null; if (click && balls.includes(b)) { alone = Math.max(alone, 20); tap(b); store(); } return; }
+  const p = candidate(b), before = press.tall, dressed = b.hat !== null;
   if (press.fresh) {
     if (click) { held = press = snap = null; crumble(b); return store(); }   // only a tap on the snow: no crumbs left lying about
     if (!skill) { skill = 1; lesson = 8; }
   }
-  if (click && press.head) { b.hat = ((b.hat ?? HATS) + 1) % (HATS + 1); puff(b.x, b.y - b.r, 8, 80); if (skill === 2) skill = 3; remark(b, b.hat === HATS ? T.bareHead : phrase(b, 'newHat')); if (b.hat < HATS && Math.random() < 0.5) notes(nearest(b), 'hat', 2); }
   alone = Math.max(alone, 20);
   b.stay = time + 8;         // stays where it was put for a while
   b.thrown = !p && !click && !b.ground && loose(b) && Math.hypot(b.vx, b.vy) > THROW;
@@ -2346,15 +2398,21 @@ const release = () => {
   if (p) { attach(b, p); if (skill < 2 && !click) { skill = 2; lesson = 20; } }
   else if (click) b.vx = b.vy = 0;
   held = press = snap = null;
+  const c = chain(b);
+  if (body && c[0] !== body && b.look && !b.kid) body.bare = time + 2.8;   // the old body gets a new face, but not in the same moment
+  if (p && said && b.look && !b.kid && (c[0] === body || (c.length > 2 && dressed))) {   // a head has a body again
+    remarks = remarks.filter(r => r.say !== T.headless.friend);
+    if (!showing()) remark(b, body && c[0] !== body && tall(c) > before * 1.04 ? T.headless.taller : pick(T.headless.back), 0.2);
+  }
+  if (click) tap(b);
   store();
 };
 stage.addEventListener('pointerdown', e => {
   lull = rnd(...LULL);
-  if (e.button || held || inControls(e)) return;
+  if (e.button || press || inControls(e)) return;
   track(e);
   const { x, y } = mouse;
   let b = hit(x, y), made = false;
-  const head = !!b && !b.kid && !!(b.on || b.look);
   if (!b) {
     if (!onSnow(x, y)) return;
     if (balls.length >= MAX_BALLS) {   // full: the smallest ball lying about makes room
@@ -2365,30 +2423,35 @@ stage.addEventListener('pointerdown', e => {
     b = makeBall(x, 0, 7); b.y = restY(x, 7); made = true;
     balls.push(b); gather(b, 4); puff(x, surf(x), 5, 50);
   }
-  press = { id: e.pointerId, dx: b.x - x, dy: b.y - y, sx: x, sy: y, far: 0, t: performance.now(), head, fresh: made };
-  detach(b);
-  b.thrown = b.fell = b.flying = false; b.trip = null;
-  held = b;
+  press = { id: e.pointerId, b, dx: b.x - x, dy: b.y - y, sx: x, sy: y, far: 0, t: performance.now(), at: time, fresh: made };
+  const root = chain(b)[0];
+  if (made || root.thrown || root.flying || root.fell) grab();   // whatever is in the air is caught at once
   try { stage.setPointerCapture(e.pointerId); } catch {}
   e.preventDefault();
 });
 stage.addEventListener('pointermove', e => {
-  if (held && e.pointerId !== press.id) return;
+  if (press && e.pointerId !== press.id) return;
   track(e);
-  if (held) press.far = Math.max(press.far, Math.hypot(mouse.x - press.sx, mouse.y - press.sy));
-  stage.style.cursor = held ? 'grabbing' : !inControls(e) && (hit(mouse.x, mouse.y) || onSnow(mouse.x, mouse.y)) ? 'grab' : '';
+  if (press) {
+    press.far = Math.max(press.far, Math.hypot(mouse.x - press.sx, mouse.y - press.sy));
+    if (!held && press.far >= slip()) grab();
+  }
+  stage.style.cursor = press ? 'grabbing' : !inControls(e) && (hit(mouse.x, mouse.y) || onSnow(mouse.x, mouse.y)) ? 'grab' : '';
 });
-stage.addEventListener('pointerleave', () => { if (!held) mouse.seen = false; });
+stage.addEventListener('pointerleave', () => { if (!press) mouse.seen = false; });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(t, e => { 
   if (e.pointerType !== 'mouse') mouse.rest = time + 2.5;
-  if (!held || e.pointerId !== press.id) return;
-  if (t !== 'pointerup') held.vx = held.vy = 0;   // the system took the finger away: let go, don't throw
+  if (e.pointerId !== press?.id) return;
+  if (t !== 'pointerup') {   // the system took the finger away: let go, don't throw
+    if (!held) { press = null; return; }
+    held.vx = held.vy = 0;
+  }
   release();
 });
 stage.addEventListener('contextmenu', e => {
   if (inControls(e)) return;
   e.preventDefault();
-  if (e.pointerType === 'touch' || held) return;
+  if (e.pointerType === 'touch' || press) return;
   track(e);
   const b = hit(mouse.x, mouse.y);
   if (b) { crumble(b); store(); }
@@ -2412,7 +2475,17 @@ $('clear').addEventListener('click', () => {
   clearTimeout(resting); scare = null; release(); for (const b of [...balls]) crumble(b); store();
 });
 const mute = on => { sound = on; $('sound').setAttribute('aria-pressed', on); if (on) unlock(); else { hush(); fade(chimes); chimes = null; } };
-$('sound').addEventListener('click', () => { mute(!sound); store(); });
+$('sound').addEventListener('click', () => {
+  mute(!sound); store();
+  const b = $('sound').getBoundingClientRect(), s = stage.getBoundingClientRect(), at = { x: b.x + b.width / 2 - s.x, y: b.y - s.y }, far = c => Math.abs(c[0].x - at.x);
+  const busy = c => !!c[0].act?.say && c.at(-1) !== reply?.head, who = showing() ? null : snowmen().filter(c => !c[0].trip && !c[0].work).sort((a, b) => busy(a) - busy(b) || far(a) - far(b))[0]?.[0];   // the nearest one who is not talking answers
+  remarks = remarks.filter(r => r !== reply); reply = null;
+  if (sound && !carol) scale(who ? undefined : 0.05);
+  if (!who) return;
+  notice = { o: at, t: 1 };
+  reply = Object.assign(sound ? remark(who, T.sound.on, 0, 'recite') : remark(who, pick(T.sound.off), 0, 'whisper'), { over: true, soft: !sound });
+  if (!sound) breath = Math.max(breath, 7);   // and then it is really quiet for a while
+});
 let telling = 0;
 const tell = (text, ok, at = $('share')) => {     // a bubble right above a button
   const b = at.getBoundingClientRect(), s = stage.getBoundingClientRect(), right = Math.max(12, s.right - b.right - 14), t = $('told');
@@ -2448,6 +2521,7 @@ const frame = now => {
   requestAnimationFrame(frame);
   const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
   time += dt; debt += dt;
+  if (press && !held && time - press.at > brief()) grab();   // pressed for a while
   for (; debt >= 1 / 120; debt -= 1 / 120) step(1 / 120);
   snap = held && candidate(held, 110);
   try { socialize(dt); festive(dt); } catch (e) { broken ||= scene?.kind === 'midnight'; silence(); setTimeout(() => { throw e; }); }   // if a conversation goes wrong, the game goes on

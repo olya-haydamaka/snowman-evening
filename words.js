@@ -46,6 +46,11 @@ const WORDS = {
     born: ['Та-дам!', 'Привіт, світе!', 'Ось і я!', 'Це моя шапка?', 'Усім привіт! Я новенький!', 'А ноги ще будуть?', 'Народився — і вже в шапці!',
       'Вітаю! Де тут холодніше?', 'Нарешті голова на місці!', 'Добрий вечір, сусіди!', 'Хто тут замовляв сніговика?', 'Усім привіт! Я {me}!', 'Я {me}. Де тут холодніше?'],
     welcome: ['О, новенький!', 'Вітаємо в гурті!', 'Ласкаво просимо!', 'Гарний вийшов!', 'Нашого полку прибуло!', 'Вітаємо, {you}!', '{name}? Гарне ім’я!'],   // a neighbor answers; by name only if it was told
+    sound: { off: ['Тсс! Граймо в мовчанку!', 'Гаразд, співатиму пошепки.'], on: 'Кхе-кхе… До, ре, мі!' },   // the answer to the sound button
+    tickle: { ha: 'Хі-хі, лоскотно!', grumbler: 'Я не подушка.', me: 'І мене! І мене!' },   // a tap on the belly, and what a neighbour says to that
+    headless: {   // the player has taken a head off, and puts it back or on another body
+      head: 'Гей, а де моє пузо?', friend: 'Ти голову загубив!', back: ['О, знову цілий!', 'Нарешті голова на місці!'], taller: 'Ой, а я підріс!',
+    },
     lifted: ['Ой-ой!', 'А куди це ми?', 'Я лечу!', 'Обережно, ніс!', 'Високо як!', 'Хату мою видно!'],
     tossed: ['Юху-у!', 'Ура-а-а!', 'Ге-ге-ей!', 'Дивіться на мене!', 'І-і-іх!', 'Я — пташка!', 'Тримайте шапку!'],
     bravo: ['Браво!', 'Оце так!', 'Ще раз! Ще раз!', 'І я так хочу!', 'Ото козак!', 'Нічого собі!', 'Десять із десяти!', 'Орел!', 'Аж дух забило!', 'Браво, {you}!'],
@@ -492,6 +497,11 @@ const WORDS = {
     face: ['Hi! I can see!', 'Oh, who’s there?', 'Will I grow taller?', 'Hello! I’m new here!'],
     born: ['Ta-da!', 'Hello, world!', 'I feel complete!', 'Is this my hat?', 'Hi, everyone! I’m new!', 'Do I get legs too?', 'Good evening, neighbors!', 'Who ordered a snowman?', 'Hi, everyone! I’m {me}!', 'I’m {me}. Where’s the cold spot?'],
     welcome: ['Oh, a new neighbor!', 'Welcome!', 'Nice to meet you!', 'Looking good!', 'Welcome, {you}!', '{name}? Great name!'],
+    sound: { off: ['Shh! Let’s play the quiet game!', 'Fine. I’ll sing in a whisper.'], on: 'Ahem… Do, re, mi!' },
+    tickle: { ha: 'Hee hee, that tickles!', grumbler: 'I’m not a pillow.', me: 'Me too! Me too!' },
+    headless: {
+      head: 'Hey! Where did my belly go?', friend: 'You’ve lost your head!', back: ['All in one piece again!', 'Much better up here!'], taller: 'Whoa, I’ve grown!',
+    },
     lifted: ['Whoa!', 'Where are we going?', 'I can fly!', 'Careful!'],
     tossed: ['Yoohoo!', 'Woohoo!', 'Wheee!', 'Look at me!'],
     bravo: ['Bravo!', 'What a landing!', 'Ten out of ten!', 'Again, again!', 'Me next!', 'Show-off!', 'That was high!', 'Bravo, {you}!'],
