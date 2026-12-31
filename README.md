@@ -12,10 +12,11 @@
 - **Зліпити сніговика** — постав меншу кулю на більшу. З третьою кулею з’явиться шапка.
 - **Змінити шапку** — клацни на голову.
 - **Полоскотати** — клацни на живіт.
+- **Зіграти мелодію** — клацай на зорі: кожна дзвенить своєю нотою.
 - **Кинути сніжку** — розігнай і відпусти: вона розіб’ється.
 - **Розсипати кулю** — клацни правою кнопкою миші.
 
-Усі сніговики різні: кожен має своє ім’я і вдачу. Є жартуни, мрійники й буркотуни з добрим серцем. Вони стежать за мишкою чи пальцем, а коли ті завмирають, дивляться одне на одного, вітаються, обіймаються, стрибають у гості, плещуть у долоні й прощаються з тими, хто впав. Двоє побалакають про щось одне, жарт за жартом, а потім усі трохи помовчать і подивляться на зорі. Помічають вони й тебе: як котиш кулю, міняєш шапку, знімаєш голову, вимикаєш звук чи повертаєшся після довгої перерви. Влуч у сніговика — і він, буває, кине сніжку просто в екран. А якщо сніговик лишається сам, то за хвилину-другу нудьгує і ліпить собі друга.
+Усі сніговики різні: кожен має своє ім’я і вдачу. Є жартуни, мрійники й буркотуни з добрим серцем. Вони стежать за мишкою чи пальцем, а коли ті завмирають, дивляться одне на одного, вітаються, обіймаються, стрибають у гості, плещуть у долоні й прощаються з тими, хто впав. Двоє побалакають про щось одне, жарт за жартом, а потім усі трохи помовчать і подивляться на зорі. Помічають вони й тебе: як котиш кулю, міняєш шапку, знімаєш голову, вимикаєш звук, здіймаєш хуртовину, крутиш телефон чи повертаєшся після довгої перерви. Влуч у сніговика — і він, буває, кине сніжку просто в екран. А якщо сніговик лишається сам, то за хвилину-другу нудьгує і ліпить собі друга.
 
 Кожні кілька хвилин вони щось затівають: б’ються сніжками й миряться, бавляться в хованки чи в зіпсований телефон, загадують бажання, коли падає зірка, або хтось питає всіх по черзі.
 
@@ -67,10 +68,11 @@ What do you think snowmen do when nobody is watching? A cozy snow game for kids 
 - **Build a snowman**: put a smaller ball on a bigger one. The third ball brings a hat.
 - **Change the hat**: click the head.
 - **Tickle a snowman**: click the belly.
+- **Play a tune**: click the stars. Each one rings with its own note.
 - **Throw a snowball**: fling it and let go, and it bursts.
 - **Crumble a ball**: right-click it.
 
-Every snowman is different, with a name and a character of its own: there are jokers, dreamers, and grumblers with a kind heart. They watch the mouse or your finger, look at each other when it stops, greet, hug, hop over for a visit, clap, and say goodbye to anyone who falls off. Two of them chat about one thing, joke after joke, and then everybody is quiet for a while and looks at the stars. They notice you too: when you roll a ball, change a hat, take a head off, turn off the sound or come back after a long time. A snowman left alone gets bored after a minute or so and rolls itself a friend. Hit one with a snowball, and now and then it throws one back, right into your screen.
+Every snowman is different, with a name and a character of its own: there are jokers, dreamers, and grumblers with a kind heart. They watch the mouse or your finger, look at each other when it stops, greet, hug, hop over for a visit, clap, and say goodbye to anyone who falls off. Two of them chat about one thing, joke after joke, and then everybody is quiet for a while and looks at the stars. They notice you too: when you roll a ball, change a hat, take a head off, turn off the sound, start a blizzard, turn your phone or come back after a long time. A snowman left alone gets bored after a minute or so and rolls itself a friend. Hit one with a snowball, and now and then it throws one back, right into your screen.
 
 Every few minutes they start something together: a snowball fight that ends in peace, hide-and-seek, a whisper game, wishes on a shooting star, or a question to everybody.
 

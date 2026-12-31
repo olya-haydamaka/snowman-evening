@@ -46,10 +46,10 @@ const WORDS = {
     born: ['Та-дам!', 'Привіт, світе!', 'Ось і я!', 'Це моя шапка?', 'Усім привіт! Я новенький!', 'А ноги ще будуть?', 'Народився — і вже в шапці!',
       'Вітаю! Де тут холодніше?', 'Нарешті голова на місці!', 'Добрий вечір, сусіди!', 'Хто тут замовляв сніговика?', 'Усім привіт! Я {me}!', 'Я {me}. Де тут холодніше?'],
     welcome: ['О, новенький!', 'Вітаємо в гурті!', 'Ласкаво просимо!', 'Гарний вийшов!', 'Нашого полку прибуло!', 'Вітаємо, {you}!', '{name}? Гарне ім’я!'],   // a neighbor answers; by name only if it was told
-    sound: { off: ['Тсс! Граймо в мовчанку!', 'Гаразд, співатиму пошепки.'], on: 'Кхе-кхе… До, ре, мі!' },   // the answer to the sound button
-    tickle: { ha: 'Хі-хі, лоскотно!', grumbler: 'Я не подушка.', me: 'І мене! І мене!' },   // a tap on the belly, and what a neighbour says to that
+    sound: { off: ['Тсс! Граймо в мовчанку!', 'Гаразд, співатиму пошепки.'], on: ['Кхе-кхе… До, ре, мі!', 'Раз, два, три! Чути мене?'] },   // the answer to the sound button
+    tickle: { ha: ['Хі-хі, лоскотно!', 'Досить, бо розтану!'], grumbler: 'Я не подушка.', me: 'І мене! І мене!' },   // a tap on the belly, and what a neighbour says to that
     headless: {   // the player has taken a head off, and puts it back or on another body
-      head: 'Гей, а де моє пузо?', friend: 'Ти голову загубив!', back: ['О, знову цілий!', 'Нарешті голова на місці!'], taller: 'Ой, а я підріс!',
+      head: ['Гей, а де моє пузо?', 'Агов, пузо! Ти де?'], friend: 'Ти голову загубив!', back: ['О, знову цілий!', 'Нарешті голова на місці!'], taller: 'Ой, а я підріс!',
     },
     lifted: ['Ой-ой!', 'А куди це ми?', 'Я лечу!', 'Обережно, ніс!', 'Високо як!', 'Хату мою видно!'],
     tossed: ['Юху-у!', 'Ура-а-а!', 'Ге-ге-ей!', 'Дивіться на мене!', 'І-і-іх!', 'Я — пташка!', 'Тримайте шапку!'],
@@ -81,7 +81,13 @@ const WORDS = {
     },
     leap: ['Дорогу!', 'Дивіться, як умію!', 'Перепрошую!', 'Гоп!'],
     stroll: ['Піду туди.', 'Стриб-стриб!', 'Розімну боки.', 'Іду-іду!', 'Ноги б іще…'],
-    weather: [['Ох, як тихо.', 'Аж чути, як сніг рипить.'], ['Гарний сніжок.', 'Саме те!'], ['Брр, хурделиця!', 'Тримайте шапки!']],
+    weather: [['Ох, як тихо.', 'Аж чути, як сніг рипить.', 'О, зорі видно!'], ['Гарний сніжок.', 'Саме те!'], ['Брр, хурделиця!', 'Тримайте шапки!', 'Тримайте носи!', 'Мене здуває!']],
+    calmer: ['Хух, вщухло!', 'Ну й намело!'],   // when the blizzard is over
+    photo: [['Усі кажуть: си-и-ир!'], ['Кличте друзів!', 'Ой, я кліпнув! Ще раз!']],   // the share button: one says the first line, and another one a second one
+    tilted: ['Ой, світ перевернувся!', 'Хто крутить землю?', 'Тримайтеся, пливемо!'],   // the phone has been turned
+    dizzy: ['Ой, голова обертом!', 'Повільніше, бо впаду!', 'А чого це все крутиться?'],   // fast circles with the mouse or a finger
+    sky: { star: ['О, зірка дзенькнула!', 'Чуєте? Зорі грають!'], moon: ['Ой, місяць розбудили!', 'Тихіше, місяць спить!'], bravo: ['Браво!', 'Ще раз! Ще раз!'] },   // the player rings the stars, or plays a whole tune on them
+    twins: ['Ми як близнюки!', 'Гей, це моя шапка!'],   // the new hat is the same as the neighbour's: what he says himself, or the neighbour
 
     names: ['Гриць Грицю', 'Панас Панасе', 'Остап Остапе', 'Левко Левку', 'Марко Марку', 'Данило Даниле', 'Степан Степане',
       'Омелько Омельку', 'Мирон Мироне', 'Назар Назаре', 'Петрик Петрику', 'Тарасик Тарасику', 'Юрко Юрку', 'Василь Василю'],
@@ -153,6 +159,7 @@ const WORDS = {
       second: ['Ще одну кулю зверху!', 'Ще трохи — і шапка буде!'],
       hat: ['І мені таку шапку!', 'Оце тобі пощастило!', 'Гарна! Де брали?'],
       carried: ['Дякую за поїздку!', 'Приїхали!', 'О, тут краще видно!'],
+      grow: ['Мала…', 'Більша…', 'Ого!'], whose: ['А ця куля чия?', 'Нічия! Зліпімо друга!'], named: ['А я їй уже ім’я придумав!', 'Була куля — і нема.'],   // as a ball grows; a ball left lying about, and the answer; and one that is crumbled
       back: ['Ми за тобою скучили!', 'О, знову ти! Вітаємо!', 'А ми тебе чекали!'],
     },
 
@@ -497,10 +504,10 @@ const WORDS = {
     face: ['Hi! I can see!', 'Oh, who’s there?', 'Will I grow taller?', 'Hello! I’m new here!'],
     born: ['Ta-da!', 'Hello, world!', 'I feel complete!', 'Is this my hat?', 'Hi, everyone! I’m new!', 'Do I get legs too?', 'Good evening, neighbors!', 'Who ordered a snowman?', 'Hi, everyone! I’m {me}!', 'I’m {me}. Where’s the cold spot?'],
     welcome: ['Oh, a new neighbor!', 'Welcome!', 'Nice to meet you!', 'Looking good!', 'Welcome, {you}!', '{name}? Great name!'],
-    sound: { off: ['Shh! Let’s play the quiet game!', 'Fine. I’ll sing in a whisper.'], on: 'Ahem… Do, re, mi!' },
-    tickle: { ha: 'Hee hee, that tickles!', grumbler: 'I’m not a pillow.', me: 'Me too! Me too!' },
+    sound: { off: ['Shh! Let’s play the quiet game!', 'Fine. I’ll sing in a whisper.'], on: ['Ahem… Do, re, mi!', 'One, two, three! Can you hear me?'] },
+    tickle: { ha: ['Hee hee, that tickles!', 'Stop, or I’ll melt!'], grumbler: 'I’m not a pillow.', me: 'Me too! Me too!' },
     headless: {
-      head: 'Hey! Where did my belly go?', friend: 'You’ve lost your head!', back: ['All in one piece again!', 'Much better up here!'], taller: 'Whoa, I’ve grown!',
+      head: ['Hey! Where did my belly go?', 'Yoo-hoo, belly! Where are you?'], friend: 'You’ve lost your head!', back: ['All in one piece again!', 'Much better up here!'], taller: 'Whoa, I’ve grown!',
     },
     lifted: ['Whoa!', 'Where are we going?', 'I can fly!', 'Careful!'],
     tossed: ['Yoohoo!', 'Woohoo!', 'Wheee!', 'Look at me!'],
@@ -532,7 +539,13 @@ const WORDS = {
     },
     leap: ['Coming through!', 'Watch this!', 'Excuse me!'],
     stroll: ['I’ll go over there.', 'Hop, hop, hop!', 'Time for a stroll.', 'Coming!'],
-    weather: [['Ah, peaceful.', 'So quiet now.'], ['Nice and snowy.', 'Just right.'], ['Brrr, a blizzard!', 'Hold on to your hats!']],
+    weather: [['Ah, peaceful.', 'So quiet now.', 'Look, you can see the stars!'], ['Nice and snowy.', 'Just right.'], ['Brrr, a blizzard!', 'Hold on to your hats!', 'Hold on to your noses!', 'I’m blowing away!']],
+    calmer: ['Phew, it’s over!', 'That was a lot of snow!'],
+    photo: [['Everybody say cheese!'], ['Bring your friends!', 'Oops, I blinked! Again!']],
+    tilted: ['Whoa, the world flipped over!', 'Who’s spinning the Earth?', 'All hands on deck!'],
+    dizzy: ['Ooh, my head is spinning!', 'Slow down, or I’ll fall over!', 'Why is everything going round?'],
+    sky: { star: ['Ooh, that star went ding!', 'Listen, the stars are playing!'], moon: ['Uh-oh, you woke the moon!', 'Shh, the moon’s asleep!'], bravo: ['Bravo!', 'Again, again!'] },
+    twins: ['Look, we’re twins!', 'Hey, that’s my hat!'],
 
     names: ['Kevin', 'Stanley', 'Walter', 'Norman', 'Gus', 'Otis', 'Chester', 'Bernard', 'Frank', 'Eddie', 'Morris', 'Winston', 'Percy', 'Howard'],
     kinds: {
@@ -577,6 +590,7 @@ const WORDS = {
       second: ['One more ball on top!', 'Almost there. Hat’s next!'],
       hat: ['I want a hat like that!', 'Lucky you!', 'Nice! Where’d you get it?'],
       carried: ['Thanks for the ride!', 'We’re here!', 'Oh, nice view!'],
+      grow: ['Small…', 'Bigger…', 'Wow!'], whose: ['Whose snowball is this?', 'Nobody’s! Let’s build a friend!'], named: ['But I’d already given it a name!', 'Here today, gone tomorrow.'],
       back: ['We missed you!', 'You’re back! Welcome!', 'We’ve been waiting for you!'],
     },
 

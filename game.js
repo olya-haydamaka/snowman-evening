@@ -142,7 +142,8 @@ const crumble = b => {
 };
 const loose = b => !b.on && !b.kid;
 const burst = b => {        // chunks keep some of the ball's speed; the snow lands on the ledge
-  const { x, y, r, vx, vy } = b, from = bits.length;
+  const { x, y, r, vx, vy } = b, from = bits.length, near = loose(b) && r > maxR() * 0.4 && Math.random() < 0.3 && nearest(b);
+  if (near) sorry(near);
   crumble(b);
   puff(x, y, Math.round(14 + r * 0.8), 190);
   for (const p of bits.slice(from)) {
@@ -258,7 +259,7 @@ const remark = (b, say, wait = 0, how = 'talk', look = null) => { // one snowman
   remarks = [...remarks.filter(r => r.head !== head), r];
   return r;
 };
-let noticed = -99;         // when they last had a word about what the player is doing
+let noticed = -99, asked = -99, mourned = -99, twinned = -99;   // when they last had a word about what the player is doing, asked whose ball it is, were sorry for one, and found out that two have the same hat
 const notes = (b, key, wait = 0) => {      // not all the time, or it would get on one's nerves
   if (!b || time - noticed < 55) return;
   noticed = time; remark(b, word(T.child[key], b), wait);
@@ -276,11 +277,61 @@ const tickle = b => {
   tickled = on; on.at = time;
   if (now && now.t < now.len - 0.4 && time - on.from < (now.how === 'laugh' ? 2.4 : 0.8)) { now.t = Math.min(now.t, 0.6); return; }   // still at it
   on.from = time;
-  const list = grumpy ? first ? [T.tickle.grumbler] : T.kinds.grumbler.caved : first && time - giggled > 25 ? [T.tickle.ha] : T.laugh;
-  if (list[0] === T.tickle.ha) giggled = time;
+  const list = grumpy ? first ? [T.tickle.grumbler] : T.kinds.grumbler.caved : first && time - giggled > 25 ? T.tickle.ha : T.laugh;
+  if (list === T.tickle.ha) giggled = time;
   remark(head, pick(list.filter(l => l !== now?.say)), 0, grumpy && first ? 'hips' : 'laugh').over = true;
   const near = nearest(root);
   if (first && near && Math.abs(near.x - root.x) < 420 && time - laughed > 40) { laughed = time; remark(near, T.tickle.me, 1.6, 'wave', head); }
+};
+// Something that happens to everybody: a blizzard, a photo, the world upside down. Whoever is free strikes the same pose for a while, and one or two say something.
+// A song, a poem or a little scene goes on as if nothing had happened.
+let ado = null;
+const stir = (kind, len, lines, more) => {
+  const men = shuffled(snowmen().filter(c => !c[0].trip && !c[0].work && !c[0].aloft));
+  if (showing() || !men.length) return;
+  for (const p of running()) if (!p.on.close) { p.on = null; p.wait = rnd(3, 6); }
+  thread = promise = null; breath = Math.max(breath, len + rnd(1, 3)); remarks = [];
+  ado = { kind, t: 0, len, ...more };
+  (men.length > 1 ? lines : [pick(lines)]).forEach((say, i) => { if (say && men[i]) remark(men[i][0], say, 0.2 + i * 1.7); });
+};
+const windward = b => ({ x: b.x - 200, y: b.y + 30 });   // a blizzard comes from the left
+const weather = was => {
+  const [first, second] = shuffled(T.weather[fall]), sky = up();
+  if (fall === 2) return stir('gale', 5.4, [first, second], { t: -0.4, dir: -1, lean: -0.2, look: windward });
+  if (was === 2 && !showing()) for (const c of snowmen()) {   // shake the snow off
+    const head = c.at(-1); puff(head.x, head.y - head.r * 0.9, 12, 110);
+    if (!calm && c[0].ground && !c[0].trip && !c[0].work) c[0].hop = 1;
+  }
+  stir('gaze', 3.6, was === 2 ? [pick(T.calmer), first] : [first], { look: () => sky });
+};
+let spin = { x: 0, y: 0, a: null, sum: 0, at: 0 }, dizzied = -99, tilted = -99;
+const whirl = () => {        // fast circles with the pointer make everybody dizzy who watches it, or the one who is in the hand
+  const dx = mouse.x - spin.x, dy = mouse.y - spin.y, a = Math.atan2(dy, dx), by = spin.a === null ? 0 : Math.atan2(Math.sin(a - spin.a), Math.cos(a - spin.a));
+  if (Math.hypot(dx, dy) < 8) return;
+  spin = { x: mouse.x, y: mouse.y, a, at: time, sum: Math.abs(by) > 2 ? 0 : spin.sum * Math.exp((spin.at - time) / 2) + by };   // to and fro is not a circle
+  if (Math.abs(spin.sum) < 2 * TAU || time - dizzied < 14) return;
+  spin.sum = 0; dizzied = time;
+  if (held?.kid && chain(held).at(-1).look) remark(held, pick(T.dizzy), 0, 'dizzy').over = true;
+  else stir('dizzy', 3.8, shuffled(T.dizzy).slice(0, 2));
+};
+// The stars are little bells: each has its own note, higher from left to right, so that a tune can be played. The moon is a big one.
+const TONES = ['C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'B5', 'C6', 'D6', 'E6', 'F6', 'G6'];
+let strum = null, melody = { n: 0, at: -9 }, rang = -99, moonlit = 0;   // the finger that plays; how many notes in a row; when somebody last said something about it; how brightly the moon shines
+const starAt = (x, y) => {
+  const m = moonAt(), far = s => Math.hypot(s.x - x, s.y - y), s = stars.filter(s => !s.off && s.lit > 0.5).sort((a, b) => far(a) - far(b))[0];
+  return s && far(s) < (mouse.touch ? 30 : 18) ? s : far(m) < m.size * 0.5 ? 'moon' : null;
+};
+const ring = s => {
+  const big = s === 'moon', o = big ? moonAt() : s, n = stars.filter(s => !s.off).sort((a, b) => a.x - b.x).indexOf(s);
+  chimed(() => { if (big) { bell(pitch('G3'), 0.2); bell(pitch('D4'), 0.1, 0.03); } else bell(pitch(TONES[n]), 0.11); });
+  if (big) moonlit = 1; else s.hot = 1.3;
+  hum.push({ x: o.x + 10, y: o.y - 12, t: 0, p: rnd(0, TAU), two: big });
+  for (let i = 0; i < 7; i++) { const a = rnd(0, TAU), v = calm ? 0 : rnd(30, 80), at = calm ? 14 : 5; sparks.push({ x: o.x + Math.cos(a) * at, y: o.y + Math.sin(a) * at, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, len: rnd(0.7, 1.1), r: rnd(0.9, 1.6), color: '#ffe7a0' }); }
+  melody = { n: time - melody.at < 2.5 ? melody.n + 1 : 1, at: time };
+  if (showing()) return;
+  const who = nearest(o);
+  notice = { o, t: 1.4 }; breath = Math.max(breath, 3);   // they listen
+  if (who && time - rang > 50 && !talking() && !remarks.some(r => r.say)) { rang = time; remark(who, pick(big ? T.sky.moon : T.sky.star), 0.4, 'talk', o); }
 };
 const introduce = (head, lines) => {   // the first words of a new snowman, and the nearest one answers
   lastBorn = time;
@@ -721,11 +772,14 @@ for (const tune of Object.values(SONGS)) tune.notes = tune.voices.flatMap(v => v
   return bar.split(' ').filter(Boolean).map(n => { const [name, long] = n.split(':'), len = long * tune.bar / tune.eighths, note = { v, at, len, hz: pitch(name) }; at += len; return note; });
 })).sort((a, b) => a.at - b.at);
 let ear = null, song = null, chimes = null;   // the audio output, the performance going on, and the way out for single bells
+let late = null;                           // what should ring as soon as the browser allows it
+const chimed = play => { if (ear?.state === 'running') play(); else late = play; };
 const unlock = () => {                     // browsers allow sound only after a tap or a click
   if (!sound || document.hidden) return;
   try {
     if (!ear) { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; ear = new (window.AudioContext ?? window.webkitAudioContext)(); }
-    if (ear.state !== 'running') ear.resume()?.catch(() => {});
+    const go = () => { late?.(); late = null; };
+    if (ear.state !== 'running') ear.resume()?.then(go, () => {}); else go();
   } catch { ear = null; }
 };
 const voice = (ctx, out, n, at) => {       // a soft «oo» with a little bell on top
@@ -1152,12 +1206,13 @@ const sprinkle = s => {                    // a star lets go of its sparks
 };
 const festive = dt => {                    // the title shows the numbers, large enough for everybody in the room
   const left = toMidnight(), title = $('title'), head = title.parentNode, eve = left > 0 && left < 12, counting = eve && left <= 10, wishing = !!shower && shower.t < SHOWER;
+  for (const s of stars) if (s.hot > 0) s.hot -= dt * 1.4;
+  if (moonlit > 0) moonlit -= dt * 0.7;
   if (!eve && !shower && !sparks.length && !head.className) return;
   const text = counting ? String(Math.ceil(left)) : wishing ? T.newYear.wish : T.title;
   if (title.textContent !== text) title.textContent = text;
   head.className = counting ? 'eve count' : eve || wishing ? 'eve' : '';
   title.style.opacity = counting ? 1 - 0.5 * smooth(Math.ceil(left) - left) : eve ? smooth((left - 10.1) / 0.8) : shower ? smooth(Math.abs(shower.t - SHOWER) / 0.5) : '';
-  for (const s of stars) if (s.hot > 0) s.hot -= dt * 1.4;
   for (const p of sparks) {
     p.t += dt;
     if (calm || p.glow) continue;          // with reduced motion they only light up and fade
@@ -1385,16 +1440,29 @@ const socialize = dt => {
     press.said = true;
     if (held.look && !held.kid && press.body) {   // a head without its body; it does not talk while the others sing or recite
       const first = time - lastLost > 30, near = first && !chain(press.body).at(-1).look && nearest(press.body, men);
-      if (!showing()) { lastLost = time; remark(held, first ? T.headless.head : pick(T.lifted)); }
+      if (!showing()) { lastLost = time; remark(held, pick(first ? T.headless.head : T.lifted)); }
       if (near && !showing()) remark(near, T.headless.friend, 1.8, 'point', press.body);
     } else if (held.kid && chain(held).at(-1).look) remark(held, pick(T.lifted));
   }
   if (held && press.fresh && !press.noted && held.ground && press.far > 90 && held.r > maxR() * 0.3) {   // a new ball is growing
     press.noted = true;
-    if (!scene && !poem && !carol) notes(nearest(held, men), held.r > maxR() * 0.7 ? 'big' : 'roll');
+    if (!showing() && time - noticed > 55 && Math.random() < 0.5) { noticed = time; press.fan = nearest(held, men); }   // tells how it grows, step by step
+    else if (!scene && !poem && !carol) notes(nearest(held, men), held.r > maxR() * 0.7 ? 'big' : 'roll');
+  }
+  if (held && press.fan && !showing()) {
+    const step = press.step ?? 0;
+    if (held.r > maxR() * [0, 0.5, 0.72, 9][step] && time - (press.told ?? -9) > 0.9) { press.step = step + 1; press.told = time; remark(press.fan, T.child.grow[step], 0, 'talk', held); }
   }
   const idle = men.filter(c => !c[0].act && !c[0].work && c[0].ground), still = !wait && !scene && !carol && !scare && !project && !thread && !promise && !talking() && !aside, lonely = men.length < 2;
   if (skill < 3 && lessons < 5 && !held && still && (lesson -= dt) < 0 && idle.length) { lesson = 40; lessons++; mutter = rnd(11, 20); remark(pick(idle)[0], T.teach[skill], 0, 'show'); }
+  const stray = still && !held && quiet > 3 && skill > 1 && time - asked > 120 && balls.find(b => loose(b) && !b.look && b.ground && !b.work && !b.asked && time - (b.left ??= time) > 15);
+  const finder = stray && nearest(stray, idle);
+  if (finder && Math.abs(finder.x - stray.x) < 340) {   // whose is it? nobody's
+    const other = nearest(finder, idle);
+    asked = time; stray.asked = true; mutter = Math.max(mutter, 9);
+    remark(finder, T.child.whose[0], 0, 'point', stray);
+    if (other && Math.random() < 0.7) remark(other, T.child.whose[1], 2.4, 'talk', stray).about = stray;
+  }
   // In the quiet somebody says a word to himself now and then, but mostly they just look at the sky, catch a snowflake or yawn.
   if (still && (mutter -= dt) < 0 && quiet > 4 && (lonely || !pairs.size || breath > 3) && idle.length) {
     const b = pick(idle)[0], own = T.kinds[kind(b)] ?? {}, how = pick(Object.keys(T.doing)), friend = [...pairs.values()].some(p => p.pals.split(',').includes(String(chain(b).at(-1).id)));
@@ -1404,7 +1472,8 @@ const socialize = dt => {
     else { const pose = { dreamer: 'gaze', grumbler: 'hips' }[kind(b)] ?? 'talk'; remark(b, phrase(b, 'solo'), 0, pose, pose === 'gaze' ? up() : null); }
   } else if (still && !remarks.length && (fidget -= dt) < 0 && quiet > 2 && idle.length) {
     const b = pick(idle)[0], how = pick(kind(b) === 'dreamer' ? ['gaze', 'gaze', 'flake'] : ['gaze', 'flake', 'flake', 'nose', 'yawn']);
-    fidget = rnd(3.5, 8); remark(b, '', 0, how, how === 'gaze' ? up() : null);
+    fidget = rnd(3.5, 8);
+    if (fall === 2 && Math.random() < 0.5) remark(b, '', 0, 'gale', windward(chain(b).at(-1))); else remark(b, '', 0, how, how === 'gaze' ? up() : null);
   }
   if (!calm && !held && !wait && !scene && !carol && !scare && !pitching && !shots.length && (wander -= dt) < (men.length > 1 && !pairs.size && breath < -4 ? 12 : 0)) wander = travel(men) ? rnd(15, 27) : 2;   // sooner if they all stand apart and it is time to talk
   empty = balls.length ? 0 : empty + dt;
@@ -1424,7 +1493,15 @@ const socialize = dt => {
       }
     }
   }
-  remarks = remarks.filter(r => (r.t += dt) < r.len && balls.includes(r.head));
+  if (melody.n > 6 && time - melody.at > 1.8) { melody.n = 0; stir('clap', 2.8, [pick(T.sky.bravo)]); }   // that was a whole tune
+  if (ado && ((ado.t += dt) > ado.len || showing())) ado = null;
+  if (ado) for (const c of men) {
+    const root = c[0], head = c.at(-1), e = smooth(Math.min(ado.t, ado.len - ado.t) / 0.35);
+    if (root.act && !['talk', 'listen'].includes(root.act.kind)) continue;
+    root.act = { kind: ado.kind, t: ado.t, dir: ado.dir ?? (head.seed % 2 < 1 ? -1 : 1), e, up: 1, look: ado.look?.(head) ?? null };
+    if (ado.lean) for (const b of c) if (b.on) b.lean = ado.lean * b.r * e;
+  }
+  remarks = remarks.filter(r => (r.t += dt) < r.len && balls.includes(r.head) && (!r.about || balls.includes(r.about)));
   for (const r of remarks) {
     const root = chain(r.head)[0], sayE = smooth(Math.min(r.t, r.len - r.t) / 0.25);
     const over = r.over && !['hug', 'lift', 'pat', 'fall', 'hop', 'work', 'throw'].includes(root.act?.kind);   // whoever has his hands full only says it
@@ -1763,6 +1840,14 @@ const drawArms = (c, layer) => {
       } else if (act.kind === 'point') {   // at somebody, or up at the sky; the other hand on the hip
         if (s === act.dir) { const o = act.look ?? chain(act.other).at(-1), a = Math.atan2(clamp((o.y - sy) / (Math.abs(o.x - sx) || 1), -1.6, 0.3), 1); tx = sx + s * Math.cos(a) * r * 1.1; ty = sy + Math.sin(a) * r * 1.1; bow = 0; }
         else { own = 'front'; tx = body.x + s * r * 0.7; ty = body.y + r * 0.4; out = s * 1.15 * act.e; bow = 0.1; }
+      } else if (act.kind === 'gale') {    // one hand holds the hat, and the wind pulls at the other arm
+        if (s === act.dir) { own = 'front'; tx = head.x + s * head.r * 0.82; ty = head.y - head.r * 0.58; bow = -0.3 * act.e; out = s * 0.75 * act.e; }
+        else { const a = -0.42 + (calm ? 0 : Math.sin(act.t * 9 + body.seed) * 0.09); tx = sx + s * Math.cos(a) * r * 1.05; ty = sy + Math.sin(a) * r * 1.05; bow = 0; }
+      } else if (act.kind === 'balance') { // arms wide, like on a tightrope
+        const a = -0.08 + (calm ? 0 : Math.sin(act.t * 5) * 0.28 * s); tx = sx + s * Math.cos(a) * r * 1.1; ty = sy + Math.sin(a) * r * 1.1; bow = 0;
+      } else if (act.kind === 'dizzy') {   // a hand on the head, the other one looks for something to hold on to
+        if (s === act.dir) { own = 'front'; tx = head.x + s * head.r * 0.95; ty = head.y - head.r * 0.28; bow = -0.2 * act.e; out = s * 0.6 * act.e; }
+        else { const a = -0.1 + (calm ? 0 : Math.sin(act.t * 3.4) * 0.22); tx = sx + s * Math.cos(a) * r * 1.05; ty = sy + Math.sin(a) * r * 1.05; bow = 0; }
       } else if (act.kind === 'hips') {    // both hands on the hips
         own = 'front'; tx = body.x + s * r * 0.7; ty = body.y + r * 0.4; out = s * 1.15 * act.e; bow = 0.1;
       } else if (act.kind === 'seek') {    // the eyes are covered, no peeking
@@ -1793,7 +1878,7 @@ const drawArms = (c, layer) => {
         if (act.kind === 'tip') { tx = head.x + s * head.r * 0.78; ty = head.y - head.r * (0.62 + 0.4 * act.e); }
         else { const a = -1 + (calm ? 0 : Math.sin(act.t * 11) * 0.38); tx = sx + s * Math.cos(a) * r; ty = sy + Math.sin(a) * r; }
       }
-      const far = Math.hypot(tx - sx, ty - sy), most = r * (s === act.dir && !['scared', 'seek', 'visor', 'ear'].includes(act.kind) ? 1.3 : 1.6);   // arms do not stretch
+      const far = Math.hypot(tx - sx, ty - sy), most = r * (s === act.dir && !['scared', 'seek', 'visor', 'ear', 'gale', 'dizzy'].includes(act.kind) ? 1.3 : 1.6);   // arms do not stretch
       if ((own === 'front' || act.big) && far > most) { tx = sx + (tx - sx) * most / far; ty = sy + (ty - sy) * most / far; }
       if (own === 'front') sx += s * r * 0.18 * (1 - act.e);   // comes round the edge of the body, without a jump
       hx += (tx - hx) * act.e; hy += (ty - hy) * act.e;
@@ -1852,8 +1937,9 @@ const drawFace = (b, look, act) => {
     g.fillStyle = 'rgba(232,112,100,.36)';
     for (const s of [-1, 1]) { const p = at(s * 0.54, 0.2); oval(p.x, p.y, r * 0.15 * p.k, r * 0.1); }
   }
-  const scared = act?.kind === 'scared' ? act.e : 0, wide = 1 + 0.35 * scared;   // big eyes
-  const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look) || (['laugh', 'yawn', 'groan', 'giggle', 'seek', 'freeze', 'wish', 'shut', 'sneeze'].includes(act?.kind) && act.e > 0.5), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : 1;
+  const scared = act?.kind === 'scared' ? act.e : 0, wide = 1 + 0.35 * (act?.kind === 'balance' ? act.e : scared);   // big eyes
+  const shut = (act?.kind === 'hug' && act.e > 0.6) || (scared > 0.6 && act.role === 'hide') || (act?.big && act.up > 0.8 && !act.look) || (['laugh', 'yawn', 'groan', 'giggle', 'seek', 'freeze', 'wish', 'shut', 'sneeze'].includes(act?.kind) && act.e > 0.5), blink = !calm && (time + b.seed) % 4.3 < 0.13 ? 0.15 : act?.kind === 'gale' ? 1 - 0.55 * act.e : 1;   // the wind blows into their eyes
+  const dizzy = act?.kind === 'dizzy' && act.e > 0.4
   const sad = act?.sad ? act.sad * act.e : 0;
   for (const s of [-1, 1]) {
     const p = at(s * 0.31, -0.16);
@@ -1861,6 +1947,9 @@ const drawFace = (b, look, act) => {
     if (shut) {             // eyes closed, smiling
       g.strokeStyle = coal; g.lineWidth = Math.max(1.4, r * 0.07); g.lineCap = 'round';
       g.beginPath(); g.ellipse(p.x, p.y + r * 0.05, r * 0.13 * p.k, r * 0.12, 0, Math.PI, TAU); g.stroke();
+    } else if (dizzy) {     // everything goes round
+      const spiral = Array.from({ length: 22 }, (_, i) => { const a = i * 0.62 + s * (calm ? 0 : time * 6), k = r * (0.02 + i * 0.0078); return [p.x + Math.cos(a) * k * p.k, p.y + Math.sin(a) * k]; });
+      g.fillStyle = '#fff'; oval(p.x, p.y, r * 0.21 * p.k, r * 0.21); line(coal, Math.max(1, r * 0.042), ...spiral);
     } else if (look.eyes === 1) {
       g.fillStyle = '#fff'; g.strokeStyle = '#8d949e'; g.lineWidth = Math.max(0.8, r * 0.03);
       g.beginPath(); g.ellipse(p.x, p.y, r * 0.18 * wide * p.k, r * 0.2 * wide * blink, 0, 0, TAU); g.fill(); g.stroke();
@@ -2039,6 +2128,11 @@ const placeStars = () => {
   });
 };
 const drawSky = () => {
+  if (moonlit > 0) {
+    const m = moonAt(), glow = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.size * 1.5);
+    glow.addColorStop(0, `rgba(255,246,214,${0.42 * smooth(moonlit)})`); glow.addColorStop(1, 'rgba(255,246,214,0)');
+    g.fillStyle = glow; oval(m.x, m.y, m.size * 1.5);
+  }
   for (const s of stars) {
     const away = carol?.singers.some(o => o.from === s && o.root.act?.hand);
     s.lit = away ? 0 : Math.min(1, s.lit + 0.03);
@@ -2117,10 +2211,14 @@ const drawStack = c => {
   drawFace(head, look, act);
   if (k < 1) {              // the everyday hat makes room for the festive one
     g.save(); g.globalAlpha = 1 - k;
-    drawHat(head, look, n > 1 ? clamp((head.x - c[n - 2].x) / head.r, -0.5, 0.5) : 0, act?.kind === 'tip' ? act.e : k);
+    drawHat(head, look, n > 1 ? clamp((head.x - c[n - 2].x) / head.r, -0.5, 0.5) : 0, act?.kind === 'tip' ? act.e : act?.kind === 'gale' ? act.e * (0.2 + (calm ? 0 : 0.09 * Math.sin(act.t * 13 + head.seed))) : k);
     g.restore();
   }
   if (k && !shawl) drawKuchma(head, k);
+  if (act?.kind === 'dizzy') for (let i = 0; i < 3; i++) {   // little stars go round the head
+    const a = i / 3 * TAU + (calm ? 0 : act.t * 3.4);
+    g.globalAlpha = act.e; drawStar(head.x + Math.cos(a) * head.r * 1.35, head.y - head.r * 0.95 + Math.sin(a) * head.r * 0.3, Math.max(2.6, head.r * 0.17), 0, 0); g.globalAlpha = 1;
+  }
 };
 const drawHeart = (x, y, s) => {
   g.beginPath(); g.moveTo(x, y + s); g.bezierCurveTo(x - s * 1.7, y - s * 0.2, x - s * 0.8, y - s * 1.3, x, y - s * 0.4);
@@ -2176,7 +2274,7 @@ const drawFlakes = () => {
   }
   g.globalAlpha = 1;
 };
-const FRONT = ['hug', 'clap', 'work', 'scared', 'throw', 'laugh', 'groan', 'nose', 'yawn', 'recite', 'think', 'pat', 'hips', 'point', 'seek', 'visor', 'whisper', 'ear', 'giggle', 'wish', 'link', 'cold', 'sneeze'];   // hands in front of the body
+const FRONT = ['hug', 'clap', 'work', 'scared', 'throw', 'laugh', 'groan', 'nose', 'yawn', 'recite', 'think', 'pat', 'hips', 'point', 'seek', 'visor', 'whisper', 'ear', 'giggle', 'wish', 'link', 'cold', 'sneeze', 'gale', 'dizzy'];   // hands in front of the body
 const draw = () => {
   g.clearRect(0, 0, W, H);
   drawSky();
@@ -2249,6 +2347,7 @@ const fit = c => {
 const layout = () => {
   const oldL = L, oldSpan = R - L, old = h, s = stage.getBoundingClientRect(), r = card.getBoundingClientRect();
   if (!s.width || (W === s.width && H === s.height && L === r.left && R === r.right && top === r.top)) return;
+  const flipped = W > 0 && (W > H) !== (s.width > s.height) && matchMedia('(pointer: coarse)').matches;
   W = s.width; H = s.height; L = r.left; R = r.right; top = r.top;
   h = new Float32Array(Math.max(2, Math.floor((R - L) / CELL)));
   if (old.length) {
@@ -2265,6 +2364,7 @@ const layout = () => {
     for (const b of balls) b.was = b.r < size.get(b) ? { from: size.get(b), to: b.r } : null;
   }
   fit(cv); drawBack(); placeStars();
+  if (flipped && time - tilted > 10) { tilted = time; stir('balance', 3.8, shuffled(T.tilted).slice(0, 2)); }
 };
 const fitIn = () => {       // after the page has changed its shape nobody may stand inside a neighbour, or they push each other off the ledge
   const roots = balls.filter(b => !b.on && b !== held && !b.fell && b.x > L && b.x < R).sort((a, b) => a.x - b.x), wide = b => Math.max(...chain(b).map(o => o.r));
@@ -2377,9 +2477,12 @@ const tap = b => {           // on the head: the next hat; on the belly: it tick
   b.hat = ((b.hat ?? HATS) + 1) % (HATS + 1); puff(b.x, b.y - b.r, 8, 80);
   if (skill === 2) skill = 3;
   if (showing()) return;
+  const near = nearest(b), other = near && chain(near).at(-1);
+  if (other && b.hat < HATS && other.hat === b.hat && Math.abs(near.x - b.x) < 420 && time - twinned > 25) { twinned = time; const mine = Math.random() < 0.6; remark(mine ? b : other, T.twins[mine ? 0 : 1], 0, 'talk', mine ? other : b); return; }
   remark(b, b.hat === HATS ? T.bareHead : phrase(b, 'newHat'));
   if (b.hat < HATS && Math.random() < 0.5) notes(nearest(b), 'hat', 2);
 };
+const sorry = near => { if (!showing() && time - mourned > 75 && !remarks.some(r => r.say)) { mourned = time; remark(near, pick(T.child.named), 0.5); } };   // for a ball that is no more
 const release = () => {
   if (!press) return;
   const { b, body, said } = press, click = press.far < slip() && performance.now() - press.t < brief() * 1000;
@@ -2388,6 +2491,7 @@ const release = () => {
   if (press.fresh) {
     if (click) { held = press = snap = null; crumble(b); return store(); }   // only a tap on the snow: no crumbs left lying about
     if (!skill) { skill = 1; lesson = 8; }
+    if (press.fan && press.step < 3 && b.r > maxR() * 0.72 && !showing()) remark(press.fan, T.child.grow[2], 0.2, 'talk', b);   // rolled so quickly that there was no time for words
   }
   alone = Math.max(alone, 20);
   b.stay = time + 8;         // stays where it was put for a while
@@ -2414,7 +2518,7 @@ stage.addEventListener('pointerdown', e => {
   const { x, y } = mouse;
   let b = hit(x, y), made = false;
   if (!b) {
-    if (!onSnow(x, y)) return;
+    if (!onSnow(x, y)) { strum = { id: e.pointerId, last: starAt(x, y) }; if (strum.last) ring(strum.last); return; }   // the sky: a finger may slide from star to star
     if (balls.length >= MAX_BALLS) {   // full: the smallest ball lying about makes room
       const least = balls.filter(o => loose(o) && !o.work).sort((a, b) => a.r - b.r)[0];
       if (!least) return;
@@ -2431,16 +2535,19 @@ stage.addEventListener('pointerdown', e => {
 });
 stage.addEventListener('pointermove', e => {
   if (press && e.pointerId !== press.id) return;
-  track(e);
+  track(e); whirl();
+  const star = !press && !inControls(e) && !hit(mouse.x, mouse.y) && starAt(mouse.x, mouse.y);
+  if (strum?.id === e.pointerId) { if (star && star !== strum.last) ring(star); strum.last = star; }
   if (press) {
     press.far = Math.max(press.far, Math.hypot(mouse.x - press.sx, mouse.y - press.sy));
     if (!held && press.far >= slip()) grab();
   }
-  stage.style.cursor = press ? 'grabbing' : !inControls(e) && (hit(mouse.x, mouse.y) || onSnow(mouse.x, mouse.y)) ? 'grab' : '';
+  stage.style.cursor = press ? 'grabbing' : !inControls(e) && (hit(mouse.x, mouse.y) || onSnow(mouse.x, mouse.y)) ? 'grab' : star ? 'pointer' : '';
 });
 stage.addEventListener('pointerleave', () => { if (!press) mouse.seen = false; });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(t, e => { 
   if (e.pointerType !== 'mouse') mouse.rest = time + 2.5;
+  if (strum?.id === e.pointerId) strum = null;
   if (e.pointerId !== press?.id) return;
   if (t !== 'pointerup') {   // the system took the finger away: let go, don't throw
     if (!held) { press = null; return; }
@@ -2454,7 +2561,10 @@ stage.addEventListener('contextmenu', e => {
   if (e.pointerType === 'touch' || press) return;
   track(e);
   const b = hit(mouse.x, mouse.y);
-  if (b) { crumble(b); store(); }
+  if (!b) return;
+  const mine = !b.on && !b.kid && !b.look, near = mine && nearest(b);
+  crumble(b); store();
+  if (near) sorry(near);
 });
 let resting = 0;             // only a mouse that stays on the button frightens them, not one passing by
 const spare = () => { clearTimeout(resting); if (scare) scare.on = false; };
@@ -2483,7 +2593,7 @@ $('sound').addEventListener('click', () => {
   if (sound && !carol) scale(who ? undefined : 0.05);
   if (!who) return;
   notice = { o: at, t: 1 };
-  reply = Object.assign(sound ? remark(who, T.sound.on, 0, 'recite') : remark(who, pick(T.sound.off), 0, 'whisper'), { over: true, soft: !sound });
+  reply = Object.assign(sound ? remark(who, pick(T.sound.on), 0, 'recite') : remark(who, pick(T.sound.off), 0, 'whisper'), { over: true, soft: !sound });
   if (!sound) breath = Math.max(breath, 7);   // and then it is really quiet for a while
 });
 let telling = 0;
@@ -2497,6 +2607,7 @@ const tell = (text, ok, at = $('share')) => {     // a bubble right above a butt
 };
 const untell = () => { $('told').textContent = ''; $('share').classList.remove('ok'); };
 $('share').addEventListener('click', async () => {     // phones have a share sheet, elsewhere the link is copied
+  stir('cheer', 3.6, T.photo.map(pick), { look: b => b });   // everybody looks straight at the player, as for a photo
   const url = document.querySelector('link[rel=canonical]').href;
   if (navigator.share && matchMedia('(pointer: coarse)').matches) try { return await navigator.share({ title: T.title, text: T.ui.lead, url }); } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url); tell(T.ui.copied, true); } catch { tell(url.replace(/^https:\/\/|\/$/g, ''), false); }
@@ -2505,9 +2616,8 @@ for (const t of ['pointerup', 'click', 'keydown']) addEventListener(t, unlock);
 document.addEventListener('visibilitychange', () => { if (document.hidden) ear?.suspend?.()?.catch(() => {}); else if (ear) unlock(); });
 const showFall = () => { $('fall-' + fall).checked = true; $('fall').value = fall; };
 for (const r of [$('fall'), ...document.querySelectorAll('[name=fall]')]) r.addEventListener('change', () => {   // phones have the list, the others the buttons
-  fall = +r.value; showFall(); store();
-  const men = snowmen();
-  if (men.length) remark(pick(men)[0], pick(T.weather[fall]));
+  const was = fall;
+  fall = +r.value; showFall(); store(); weather(was);
 });
 for (const r of document.querySelectorAll('[name=lang]')) r.addEventListener('change', () => {
   speak(r.value); store();
