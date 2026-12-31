@@ -61,8 +61,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events
 @media (prefers-reduced-motion: no-preference) { #dusk::after { animation: flakes 9s linear infinite; } @keyframes flakes { to { transform: translate(-20px, 300px); } } }
 @media (prefers-reduced-motion: reduce) { #back, #snow, #dusk::after, .on #card::before { transition: none; } #dusk::after { display: none; } }
 header { position: absolute; z-index: 1; inset: clamp(28px, 11vh, 120px) 16px auto; text-align: center; pointer-events: none; text-shadow: 0 1px 14px rgba(10, 22, 52, .75); }
-h1 { margin: 0 0 8px; font: 600 clamp(38px, 5.6vw, 62px)/1.05 var(--serif); }
-header p { margin: 0 auto; max-width: 40ch; font: 600 22px/1.3 var(--serif); color: #e3eaf6; text-wrap: balance; }
+h1 { margin: 0 0 8px; font: 600 clamp(38px, 5.6vw, 62px)/1.05 var(--serif); transition: color .6s; }
+header p { margin: 0 auto; max-width: 40ch; font: 600 22px/1.3 var(--serif); color: #e3eaf6; text-wrap: balance; transition: opacity .6s; }
+/* The last seconds of the year, see festive in game.js. Only a transform makes the numbers larger, so nothing else moves. */
+.eve h1 { color: #ffdf8f; text-shadow: 0 0 26px rgba(255, 205, 96, .7), 0 1px 14px rgba(10, 22, 52, .75); font-variant-numeric: lining-nums; }
+.eve p { opacity: 0; } .count h1 { transform: scale(1.9); transform-origin: 50% 10%; }
 #card {
   position: absolute; z-index: 2; left: 50%; bottom: calc(clamp(54px, 9vh, 88px) + var(--below)); transform: translateX(-50%);
   width: min(1040px, 100% - 2 * max(20px, env(safe-area-inset-left, 0px))); padding: 28px 22px 18px;
@@ -112,7 +115,7 @@ button { height: 46px; padding: 0 16px; border: 1px solid var(--line); border-ra
   #clear svg { display: block; } #lang { padding: 0; flex: 0 1 50px; } #lang label { flex: 1; } fieldset span { height: 42px; padding: 0; color: var(--ink); font-weight: 500; }
   #sound, #share, #clear { display: grid; place-items: center; flex: 0 1 44px; width: 44px; min-width: 34px; height: 44px; padding: 0; }
 }
-@media (max-height: 520px) { header { top: 14px; left: max(24px, env(safe-area-inset-left, 0px)); text-align: left; } h1 { font-size: 30px; margin: 0 0 2px; } header p { margin: 0; font-size: 17px; } #info p { font-size: 14px; line-height: 1.35; }
+@media (max-height: 520px) { .count h1 { transform-origin: 0 10%; } header { top: 14px; left: max(24px, env(safe-area-inset-left, 0px)); text-align: left; } h1 { font-size: 30px; margin: 0 0 2px; } header p { margin: 0; font-size: 17px; } #info p { font-size: 14px; line-height: 1.35; }
   #card { padding: 18px 18px 10px; bottom: calc(34px + var(--below)); } #tools { flex-wrap: nowrap; gap: 6px; } #info { flex-basis: 120px; } fieldset span { padding: 0 7px; } button { padding: 0 10px; } #sound, #share { width: 40px; } #clear { width: min-content; line-height: 1.15; } }
 @media (max-height: 520px) and (max-width: 720px) { #clear span { display: none; } #clear svg { display: block; } #clear { display: grid; place-items: center; width: 40px; padding: 0; } }
 @media (max-height: 520px) and (max-width: 640px) { #card { bottom: calc(48px + var(--below)); } #info { display: none; } #tools { flex: 1; justify-content: space-between; } }

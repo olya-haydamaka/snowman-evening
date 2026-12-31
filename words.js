@@ -139,6 +139,10 @@ const WORDS = {
     late: ['А-а, дійшло! Ха-ха!', 'Стривай… А-а! Ха-ха!'],
     near: { come: ['О, і ти тут!', 'Посунься трішки!', 'Я до тебе!', 'Можна біля тебе?'], reply: ['Ставай, місця вистачить!', 'Нарешті!', 'Тільки ніс не зачепи!', 'О, {you}! Заходь!'] },   // hopped over to a friend
     cuddle: ['Обіймашки!', 'Ану, обіймімося!', '{you}, ходи обійму!'],
+    newYear: {   // the last ten seconds of the year
+      count: ['Десять!', 'Дев’ять!', 'Вісім!', 'Сім!', 'Шість!', 'П’ять!', 'Чотири!', 'Три!', 'Два!', 'Один!'],
+      wish: 'З Новим роком!', cheer: 'Ура-а-а!',
+    },
     child: {
       roll: ['О, буде новенький!', 'Катай, катай!', 'Більшу! Більшу!'], big: ['Ого, яка куля!'],
       second: ['Ще одну кулю зверху!', 'Ще трохи — і шапка буде!'],
@@ -554,6 +558,10 @@ const WORDS = {
     late: ['Oh! Now I get it! Ha ha!', 'Wait… Oh! Ha ha ha!'],
     near: { come: ['Oh, you’re here too!', 'Scoot over a bit!', 'I came to see you!', 'Mind if I stand here?'], reply: ['Plenty of room!', 'At last!', 'Just mind the nose!', 'Hey, {you}! Come on over!'] },
     cuddle: ['Hug time!', 'Bring it in!', 'Bring it in, {you}!'],
+    newYear: {
+      count: ['Ten!', 'Nine!', 'Eight!', 'Seven!', 'Six!', 'Five!', 'Four!', 'Three!', 'Two!', 'One!'],
+      wish: 'Happy New Year!', cheer: 'Hooray!',
+    },
     child: {
       roll: ['Ooh, someone new!', 'Roll it! Roll it!', 'Bigger! Bigger!'], big: ['Now that’s a snowball!'],
       second: ['One more ball on top!', 'Almost there. Hat’s next!'],
